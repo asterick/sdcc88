@@ -806,7 +806,7 @@ ld_cost (const asmop *op1, int offset1, const asmop *op2, int offset2, bool coun
         case AOP_IY:
           if (count)
             {
-              cost2 (4, 14); // ld iy, #nn
+              cost2 (3, 14); // ld iy, #nn
               cost2 (3, 19); // ld r, d(iy)
             }
           return (7);
@@ -869,7 +869,7 @@ ld_cost (const asmop *op1, int offset1, const asmop *op2, int offset2, bool coun
         case AOP_IY:
           if (count)
             {
-              cost2 (4, 14); // ld iy, #nn
+              cost2 (3, 14); // ld iy, #nn
               cost2 (3, 19); // ld a, d(iy)
               cost2 (3, 19); // ld d(ix), a
             }
@@ -915,7 +915,7 @@ ld_cost (const asmop *op1, int offset1, const asmop *op2, int offset2, bool coun
         case AOP_IY:
           if (count)
             {
-              cost2 (4, 14); // ld iy, #nn
+              cost2 (3, 14); // ld iy, #nn
               cost2 (3, 19); // ld a, d(iy)
               cost2 (1, 7); // ld (hl), a
             }
@@ -1344,9 +1344,9 @@ _push (PAIR_ID pairId)
     }
   emit2 ("push %s", _pairs[pairId].name);
   if (pairId == PAIR_IX || pairId == PAIR_IY)
-  	cost2 (2, 15);
+    cost2 (1, 15);
   else
-  	cost2 (1, 11);
+    cost2 (1, 11);
   _G.stack.pushed += 2;
 }
 
@@ -1367,9 +1367,9 @@ _pop (PAIR_ID pairId)
     {
       emit2 ("pop %s", _pairs[pairId].name);
       if (pairId == PAIR_IX || pairId == PAIR_IY)
-  	    cost2 (2, 14);
+        cost2 (1, 14);
       else
-  	    cost2 (1, 10);
+        cost2 (1, 10);
       _G.stack.pushed -= 2;
       spillPair (pairId);
     }
@@ -2246,7 +2246,7 @@ fetchLitPair (PAIR_ID pairId, asmop *left, int offset, bool f_dead, bool dry)
   {
     emit2 ("ld %s, !hashedstr", pair, l);
     if (pairId == PAIR_IX || pairId == PAIR_IY)
-      cost2 (4, 14);
+      cost2 (3, 14);
     else
       cost2 (3, 10);
   }
@@ -2531,7 +2531,7 @@ setupPairFromSP (PAIR_ID id, int offset)
       dbuf_printf (&dbuf, "%d", offset);
       emit2 ("ld %s, !hashedstr", _pairs[lid].name, dbuf_c_str (&dbuf));
       if (lid == PAIR_IY)
-        cost2 (4, 14);
+        cost2 (3, 14);
       else
         cost2 (3, 10);
       dbuf_destroy (&dbuf);
@@ -3208,13 +3208,13 @@ cheapMove (asmop *to, int to_offset, asmop *from, int from_offset, bool a_dead)
   if (from->type == AOP_IY && aopInReg (to, to_offset, A_IDX) && from_offset < from->size)
     {
       emit2 ("ld a, (%s+%d)", from->aopu.aop_dir, from_offset);
-      cost2 (3, 13);
+      cost2 (4, 13);
     }
   else if (aopInReg (from, from_offset, A_IDX) && to->type == AOP_IY)
     {
       wassert (to_offset < to->size);
       emit2 ("ld (%s+%d), a", to->aopu.aop_dir, to_offset);
-      cost2 (3, 13);
+      cost2 (4, 13);
     }
   else if (!aopInReg (to, to_offset, A_IDX) && !aopInReg (from, from_offset, A_IDX) && ((to->type == AOP_HL || to->type == AOP_IY || to->type == AOP_EXSTK || to->type == AOP_STK) && (from->type == AOP_HL || from->type == AOP_IY || from->type == AOP_EXSTK || from->type == AOP_STK) || (to->type == AOP_HL || to->type == AOP_EXSTK) && (aopInReg(from, from_offset, L_IDX) || aopInReg(from, from_offset, H_IDX))) || to->type == AOP_PAIRPTR && from->type == AOP_PAIRPTR)
     {
@@ -3273,7 +3273,7 @@ commitPair (asmop *aop, PAIR_ID id, const iCode *ic, bool dont_destroy) // Obsol
       cost2 (1, 6);
       emit2 ("push %s", _pairs[id].name);
       if (id == PAIR_IY)
-        cost2 (2, 15);
+        cost2 (1, 15);
       else
         cost2 (1, 11);
     }
@@ -4562,7 +4562,7 @@ genIpush (const iCode *ic)
               pp = PAIR_BA;
             emit2 ("push %s", _pairs[pp].name);
             if (pp == PAIR_IY)
-              cost2 (2, 15);
+              cost2 (1, 15);
             else
               cost2 (1, 11);
             d = 2;
@@ -4948,7 +4948,7 @@ genCall (const iCode *ic)
       sp_offset = fp_offset + _G.stack.pushed + _G.stack.offset + (via_slot ? 2 : 0);
       emit2 ("ld %s, !immedword", _pairs[pair].name, (unsigned)sp_offset);
       if (pair == PAIR_IY)
-        cost2 (4, 14);
+        cost2 (3, 14);
       else
         cost2 (3, 10);
       emit2 ("add %s, sp", _pairs[pair].name);
@@ -4966,7 +4966,7 @@ genCall (const iCode *ic)
         {
           emit2 ("push %s", _pairs[pair].name);
           if (pair == PAIR_IY)
-            cost2 (2, 15);
+            cost2 (1, 15);
           else
             cost2 (1, 11);
         }
@@ -5322,7 +5322,7 @@ genFunction (const iCode * ic)
       emit2 ("push hl");
       cost2 (1, 11);
       emit2 ("push iy");
-      cost2 (2, 15);
+      cost2 (1, 15);
       /* Generated code relies on EP being 0 outside of far accesses, and
          the interrupt may have occurred during one: save and clear EP. */
       emit2 ("ld a, ep");
@@ -5397,17 +5397,13 @@ genFunction (const iCode * ic)
     }
   else if (sym->stack)
     {
-      {
-          if (!_G.omitFramePtr)
-            emit2 ((optimize.codeSize && !s1c88IsParmInCall (sym->type, "l") && !s1c88IsParmInCall (sym->type, "h")) ? "!enters" : "!enter");
-          adjustStack (-sym->stack, !s1c88IsParmInCall (sym->type, "a"), !s1c88IsParmInCall (sym->type, "l") && !s1c88IsParmInCall (sym->type, "h"), true);
-        }
+      if (!_G.omitFramePtr)
+        emit2 ("!enter");
+      adjustStack (-sym->stack, !s1c88IsParmInCall (sym->type, "a"), !s1c88IsParmInCall (sym->type, "l") && !s1c88IsParmInCall (sym->type, "h"), true);
       _G.stack.pushed = 0;
     }
   else if (!_G.omitFramePtr)
-    {
-      emit2 ((optimize.codeSize && !s1c88IsParmInCall (sym->type, "l") && !s1c88IsParmInCall (sym->type, "h")) ? "!enters" : "!enter"); // !enters might result in a function call to a helper function.
-    }
+    emit2 ("!enter");
 
   _G.stack.offset = sym->stack;
 
@@ -5448,7 +5444,7 @@ genEndFunction (iCode *ic)
   if(!_G.omitFramePtr)
     {
       emit2 ("pop ix");
-      cost2 (2, 14);
+      cost2 (1, 14);
     }
 
   if (_G.calleeSaves.pushedB)
@@ -5468,7 +5464,7 @@ genEndFunction (iCode *ic)
       emit2 ("ld ep, a");
       cost (2, 2);
       emit2 ("pop iy");
-      cost2 (2, 12);
+      cost2 (1, 12);
       emit2 ("pop hl");
       cost2 (1, 10);
       emit2 ("pop ba");
@@ -5495,7 +5491,7 @@ genEndFunction (iCode *ic)
     {
       /* RETE restores SC and CB:PC. */
       emit2 ("rete");
-      cost2 (2, 14);
+      cost2 (1, 14);
     }
   else
     {
@@ -6031,7 +6027,7 @@ genPlus (iCode * ic)
           emit2 ("ld %s, %s", getPairName (IC_RESULT (ic)->aop), dbuf_c_str (&dbuf));
           dbuf_destroy (&dbuf);
           if (getPairId (ic->result->aop) == PAIR_IY)
-            cost2 (4, 14);
+            cost2 (3, 14);
           else
             cost2 (3, 10);
           goto release;
@@ -10570,7 +10566,7 @@ genLeftShift (const iCode *ic)
       if (count_iy)
         {
           emit2 ("ld iy, !immedword", (unsigned)shiftcount);
-          cost2 (4, 14);
+          cost2 (3, 14);
           spillPair (PAIR_IY);
         }
       else
@@ -13118,7 +13114,7 @@ genAddrOf (const iCode * ic)
         }
       emit2 ("ld %s, !hashedstr+%ld", _pairs[pair].name, sym->rname, (long)(operandLitValue (right)));
       if (pair == PAIR_IY)
-        cost2 (4, 14);
+        cost2 (3, 14);
       else
         cost2 (3, 10);
     }
@@ -14586,12 +14582,17 @@ genS1C88Code (iCode * lic)
   if (!options.nopeep)
     peepHole (&genLine.lineHead);
 
-  /* Debugging aid: with SDCC_S1C88_INSN_SIZE_DUMP set, print the size the
-     peephole optimizer assumes for every emitted instruction. */
-  if (getenv ("SDCC_S1C88_INSN_SIZE_DUMP"))
+  /* In verbose asm, annotate each instruction with the size the peephole
+     optimizer assumes for it. */
+  if (options.verboseAsm)
     for (lineNode *pl = genLine.lineHead; pl; pl = pl->next)
-      if (pl->line && !pl->isComment && !pl->isLabel && !pl->isDebug && pl->line[0] != ';' && pl->line[0] != '.')
-        fprintf (stderr, "insn-size\t%d\t%s\n", s1c88instructionSize (pl), pl->line);
+      if (pl->line && !pl->isComment && !pl->isLabel && !pl->isDebug && !pl->isInline && pl->line[0] != ';' && pl->line[0] != '.')
+        {
+          struct dbuf_s dbuf;
+          dbuf_init (&dbuf, 128);
+          dbuf_printf (&dbuf, "%s\t; size %d", pl->line, s1c88instructionSize (pl));
+          pl->line = dbuf_detach_c_str (&dbuf);
+        }
 
   printLine (genLine.lineHead, codeOutBuf);
   if (_G.flushStatics)

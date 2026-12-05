@@ -751,15 +751,10 @@ _f2l::
 ; Function l2f
 ; ---------------------------------
 _l2f::
-	push	a
-	push	sc
-	ld	a, b
-	ld	h, l
-	ld	l, a
-	pop	sc
-	pop	a
 	ld	(_p+0), a
-	ld	(_p + 1), hl
+	ld	iy, #_p
+	ld	1 (iy), b
+	ld	2 (iy), l
 	ret
 ;	---------------------------------
 ; Function isr_far

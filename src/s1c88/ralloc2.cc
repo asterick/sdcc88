@@ -38,8 +38,6 @@ extern "C"
 #define REG_B 1
 #define REG_L 2
 #define REG_H 3
-#define REG_IYL 4
-#define REG_IYH 5
 
 template <class G_t, class I_t>
 float default_operand_cost(const operand *o, const assignment &a, unsigned short int i, const G_t &G, const I_t &I)
@@ -91,8 +89,6 @@ float default_operand_cost(const operand *o, const assignment &a, unsigned short
                 c -= 0.4f;
               else if(byteregs[0] == REG_L)
                 c -= 0.1f;
-              else if(byteregs[0] == REG_IYL || byteregs[0] == REG_IYH)
-                c += 0.1f;
             }
           // Spilt.
           else
@@ -214,8 +210,6 @@ assign_cost(const assignment &a, unsigned short int i, const G_t &G, const I_t &
 
       if(byteregs[0] == REG_A)
         c -= 0.4f;
-      else if(byteregs[0] == REG_IYL || byteregs[0] == REG_IYH)
-        c += 0.1f;
     }
 
   if(!size1)
@@ -245,8 +239,6 @@ assign_cost(const assignment &a, unsigned short int i, const G_t &G, const I_t &
 
       if(byteregs[0] == REG_A)
         c -= 0.4f;
-      else if(byteregs[0] == REG_IYL || byteregs[0] == REG_IYH)
-        c += 0.1f;
     }
 
   if(!size2)
@@ -600,11 +592,11 @@ static bool Ainst_ok(const assignment &a, unsigned short int i, const G_t &G, co
 
   if(ic->op == GET_VALUE_AT_ADDRESS) // Any register can be assigned from (hl) and (iy), so we don't need to go through a then.
     return(!IS_BITVAR(getSpec(operandType(result))) &&
-    (getSize(operandType(result)) == 1 || operand_is_pair(left, a, i, G) && (operand_in_reg(left, REG_L, ia, i, G) && !ulFromVal (OP_VALUE_CONST (right)) || operand_in_reg(left, REG_IYL, ia, i, G) && ulFromVal (OP_VALUE_CONST (right)) <= 127)));
+    (getSize(operandType(result)) == 1 || operand_is_pair(left, a, i, G) && operand_in_reg(left, REG_L, ia, i, G) && !ulFromVal (OP_VALUE_CONST (right))));
 
   if(ic->op == '=' && POINTER_SET (ic) && // Any register can be assigned to (hl) and (iy), so we don't need to go through a then.
     !(IS_BITVAR(getSpec(operandType (result))) || IS_BITVAR(getSpec(operandType (right)))) &&
-    (getSize(operandType(right)) == 1 || operand_is_pair(result, a, i, G) && (operand_in_reg(result, REG_L, ia, i, G) || operand_in_reg(result, REG_IYL, ia, i, G))))
+    (getSize(operandType(right)) == 1 || operand_is_pair(result, a, i, G) && operand_in_reg(result, REG_L, ia, i, G)))
     return(true);
 
   // Code generator mostly cannot handle variables that are only partially in A.
@@ -743,7 +735,7 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
     return(true); // Uses inc hl.
 
   if(ic->op == '+' && getSize(operandType(result)) == 2 && !IS_TRUE_SYMOP (result) &&
-    (result_only_HL || operand_in_reg(result, REG_IYL, ia, i, G) && operand_in_reg(result, REG_IYH, ia, i, G))) // Can use ld rr, (nn) instead of (hl).
+    result_only_HL) // Can use ld rr, (nn) instead of (hl).
     return(true);
 
   if(ic->op == '+' && getSize(operandType(result)) <= 2 && result_only_HL && !isOperandInDirSpace(ic->result))
@@ -800,10 +792,6 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
   if(POINTER_GET(ic) && input_in_L && input_in_H && (getSize(operandType(IC_RESULT(ic))) == 1 || !result_in_HL) &&
     (getSize(operandType(IC_LEFT(ic))) != 2 || operand_is_pair(left, a, i, G) || dying_L && dying_H))
     return(true);
-  if(ic->op == ADDRESS_OF &&
-    (operand_in_reg(result, REG_IYL, ia, i, G) && ia.registers[REG_IYL][1] > 0 && I[ia.registers[REG_IYL][1]].byte == 0 && operand_in_reg(result, REG_IYH, ia, i, G)))
-    return(true);
-
   if(ic->op == LEFT_OP && isOperandLiteral(IC_RIGHT(ic)))
     return(true);
 
@@ -824,9 +812,6 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
     IS_OP_LITERAL (right) && ulFromVal (OP_VALUE_CONST(right)) == 0)
     return(true);
 
-  if(ic->op == '=' && POINTER_SET(ic) && operand_in_reg(result, REG_IYL, ia, i, G) && I[ia.registers[REG_IYL][1]].byte == 0 && operand_in_reg(result, REG_IYH, ia, i, G)) // Stores directly through iy.
-    return(true);
-
   if(ic->op == '=' && POINTER_SET(ic) && !result_only_HL) // loads result pointer into (hl) first.
     return(false);
 
@@ -839,119 +824,6 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
     return(false);
 
   return(true);
-}
-
-template <class G_t, class I_t>
-static bool IYinst_ok(const assignment &a, unsigned short int i, const G_t &G, const I_t &I)
-{
-  const iCode *ic = G[i].ic;
-
-  const i_assignment_t &ia = a.i_assignment;
-
-  bool exstk = (s1c88_should_omit_frame_ptr || (currFunc && currFunc->stack > 127));
-
-  bool unused_IYL = (ia.registers[REG_IYL][1] < 0);
-  bool unused_IYH = (ia.registers[REG_IYH][1] < 0);
-
-  const operand *left = IC_LEFT(ic);
-  const operand *right = IC_RIGHT(ic);
-  const operand *result = IC_RESULT(ic);
-
-  bool result_in_IYL = operand_in_reg(result, REG_IYL, ia, i, G);
-  bool result_in_IYH = operand_in_reg(result, REG_IYH, ia, i, G);
-  bool result_in_IY = result_in_IYL || result_in_IYH;
-
-  const cfg_dying_t &dying = G[i].dying;
-
-  bool dead_IYL = result_in_IYL || unused_IYL || dying.find(ia.registers[REG_IYL][1]) != dying.end() || dying.find(ia.registers[REG_IYL][0]) != dying.end();
-  bool dead_IYH = result_in_IYH || unused_IYH || dying.find(ia.registers[REG_IYH][1]) != dying.end() || dying.find(ia.registers[REG_IYH][0]) != dying.end();
-
-  bool dead_IY = dead_IYL && dead_IYH;
-
-  bool input_in_IYL = operand_in_reg(left, REG_IYL, ia, i, G) || operand_in_reg(right, REG_IYL, ia, i, G);
-  bool input_in_IYH = operand_in_reg(left, REG_IYH, ia, i, G) || operand_in_reg(right, REG_IYH, ia, i, G);
-  bool input_in_IY = input_in_IYL || input_in_IYH;
-
-  if(unused_IYL && unused_IYH)
-    return(true); // Register IY not in use.
-
-  if(SKIP_IC2(ic))
-    return(true);
-
-  if(exstk && (operand_on_stack(result, a, i, G) || operand_on_stack(left, a, i, G) || operand_on_stack(right, a, i, G)))
-    return(false);
-
-  // Some instructions can handle anything.
-  if(ic->op == IPUSH || ic->op == CALL ||
-    ic->op == '+' ||
-    ic->op == GETBYTE || ic->op == GETWORD ||
-    ic->op == ROT && (getSize(operandType(IC_RESULT (ic))) == 1 || operand_in_reg(result, ia, i, G) && IS_OP_LITERAL (IC_RIGHT (ic)) && operandLitValueUll (IC_RIGHT (ic)) * 2 == bitsForType (operandType (IC_LEFT (ic)))) ||
-    ic->op == '=' && !POINTER_SET(ic) ||
-    ic->op == CAST ||
-    ic->op == SEND)
-    return(true);
-
-  // Avoid overwriting operand in iy by use of iy as pointer reg to global operand.
-  if(!result_in_IY && !input_in_IY &&
-    !(IC_RESULT(ic) && isOperandInDirSpace(IC_RESULT(ic))) &&
-    !(IC_RIGHT(ic) && IS_TRUE_SYMOP(IC_RIGHT(ic))) &&
-    !(IC_LEFT(ic) && IS_TRUE_SYMOP(IC_LEFT(ic))))
-    return(true);
-
-  // Some instructions can handle anything if no operand is pointed to by iy.
-  if((!(IC_RESULT(ic) && isOperandInDirSpace(IC_RESULT(ic))) || dead_IY && getSize(operandType(IC_RESULT (ic))) == 1) &&
-    !(IC_RIGHT(ic) && IS_TRUE_SYMOP(IC_RIGHT(ic))) &&
-    !(IC_LEFT(ic) && IS_TRUE_SYMOP(IC_LEFT(ic))) &&
-    (ic->op == '|' ||
-    ic->op == '^' ||
-    ic->op == '~' ||
-    ic->op == BITWISEAND))
-    return(true);
-
-  // Code generator mostly cannot handle variables that are only partially in IY.
-  if(unused_IYL ^ unused_IYH)
-    return(false);
-  if(!unused_IYL && I[ia.registers[REG_IYL][1]].size != 2 || !unused_IYH && I[ia.registers[REG_IYH][1]].size != 2 ||
-    ia.registers[REG_IYL][0] >= 0 && I[ia.registers[REG_IYL][0]].size != 2 || ia.registers[REG_IYH][0] >= 0 && I[ia.registers[REG_IYH][0]].size != 2)
-    return(false);
-  if(ia.registers[REG_IYL][1] >= 0 && (ia.registers[REG_IYH][1] <= 0 || I[ia.registers[REG_IYL][1]].v != I[ia.registers[REG_IYH][1]].v))
-    return(false);
-  if(ia.registers[REG_IYH][1] >= 0 && (ia.registers[REG_IYL][1] <= 0 || I[ia.registers[REG_IYH][1]].v != I[ia.registers[REG_IYL][1]].v))
-    return(false);
-  if(ia.registers[REG_IYL][0] >= 0 && (ia.registers[REG_IYH][0] <= 0 || I[ia.registers[REG_IYL][0]].v != I[ia.registers[REG_IYH][0]].v))
-    return(false);
-  if(ia.registers[REG_IYH][0] >= 0 && (ia.registers[REG_IYL][0] <= 0 || I[ia.registers[REG_IYH][0]].v != I[ia.registers[REG_IYL][0]].v))
-    return(false);
-  if(I[ia.registers[REG_IYL][1]].byte != 0 || I[ia.registers[REG_IYH][1]].byte != 1)
-    return(false);
-  if(ia.registers[REG_IYL][0] >= 0 && I[ia.registers[REG_IYL][0]].byte != 0 || ia.registers[REG_IYH][0] >= 0 && I[ia.registers[REG_IYH][0]].byte != 1)
-    return(false);
-
-  if(result_in_IY &&
-    (ic->op == '-' || ic->op == UNARYMINUS))
-    return(true);
-
-  if(ic->op == LEFT_OP)
-    return(true);
-
-  if(!result_in_IY && !input_in_IY &&
-    (ic->op == '=' || ic->op == CAST && getSize(operandType(IC_RIGHT (ic))) >= 2 && (getSize(operandType(IC_RESULT (ic))) <= getSize(operandType(IC_RIGHT (ic))) || !IS_SPEC(operandType(IC_RIGHT (ic))) || SPEC_USIGN(operandType(IC_RIGHT(ic))))) &&
-    operand_is_pair(IC_RESULT(ic), a, i, G)) // DirSpace access won't use iy here.
-    return(true);
-
-  if(ic->op == GET_VALUE_AT_ADDRESS && isOperandInDirSpace(IC_RESULT(ic)))
-    return(false);
-
-  if(input_in_IY && !result_in_IY && ic->op == GET_VALUE_AT_ADDRESS)
-    return(true);
-
-  return(false);
-}
-
-template <class G_t, class I_t>
-bool DEinst_ok(const assignment &a, unsigned short int i, const G_t &G, const I_t &I)
-{
-  return(true); // No further register pair to constrain.
 }
 
 template <class G_t, class I_t>
@@ -1022,8 +894,6 @@ static float instruction_cost(const assignment &a, unsigned short int i, const G
   iCode *ic = G[i].ic;
   float c;
 
-  wassert (TARGET_IS_S1C88);
-
   if(!inst_sane(a, i, G, I))
     return(std::numeric_limits<float>::infinity());
 
@@ -1034,12 +904,6 @@ static float instruction_cost(const assignment &a, unsigned short int i, const G
     return(std::numeric_limits<float>::infinity());
 
   if(!HLinst_ok(a, i, G, I))
-    return(std::numeric_limits<float>::infinity());
-
-  if(!DEinst_ok(a, i, G, I))
-    return(std::numeric_limits<float>::infinity());
-
-  if(!IYinst_ok(a, i, G, I))
     return(std::numeric_limits<float>::infinity());
 
   switch(ic->op)
@@ -1159,11 +1023,6 @@ static bool assignment_hopeless(const assignment &a, unsigned short int i, const
       !HLinst_ok(a, i, G, I))
     return(true);
 
-  // Can only check for IYinst_ok() in some cases.
-  if((ia.registers[REG_IYL][1] >= 0 || ia.registers[REG_IYH][1] >= 0) &&
-    !IYinst_ok(a, i, G, I))
-    return(true);
-
   return(false);
 }
 
@@ -1180,7 +1039,7 @@ static void get_best_local_assignment_biased(assignment &a, typename boost::grap
         {
           varset_t::const_iterator vi, vi_end;
           for(vi = ai->local.begin(), vi_end = ai->local.end(); vi != vi_end; ++vi)
-            if(ai->global[*vi] == REG_A || (ai->global[*vi] == REG_H || ai->global[*vi] == REG_L) || ai->global[*vi] == REG_IYH || ai->global[*vi] == REG_IYL)
+            if(ai->global[*vi] == REG_A || (ai->global[*vi] == REG_H || ai->global[*vi] == REG_L))
               goto too_risky;
           ai_best = ai;
         }
@@ -1215,18 +1074,6 @@ static float rough_cost_estimate(const assignment &a, unsigned short int i, cons
   if(ia.registers[REG_L][1] < 0)
     c += 0.02f;
 
-  // Using IY is rarely a good choice, so discard the IY-users first when in doubt.
-  {
-    varset_t::const_iterator vi, vi_end;
-    for(vi = a.local.begin(), vi_end = a.local.end(); vi != vi_end; ++vi)
-      if(a.global[*vi] == REG_IYL || a.global[*vi] == REG_IYH)
-        c += 2.0f;
-  }
-
-  // An artificial ordering of assignments.
-  c += 0.001f;
-  c += 0.0001f;
-
   if(a.marked)
     c -= 0.5f;
 
@@ -1249,7 +1096,7 @@ static float rough_cost_estimate(const assignment &a, unsigned short int i, cons
         {
           if (a.global[*v] == REG_H && a.global[*v - 1] >= 0 && a.global[*v - 1] != REG_L)
             c += 16.0f;
-          if (a.global[*v] == REG_B && a.global[*v - 1] >= 0)
+          if (a.global[*v] == REG_B && a.global[*v - 1] >= 0 && a.global[*v - 1] != REG_A)
             c += 16.0f;
         }
     }

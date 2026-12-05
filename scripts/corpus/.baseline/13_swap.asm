@@ -193,17 +193,13 @@ _combine::
 	ex	a, b
 	ld	8 (sp), hl
 	ld	l, a
-	rlc	a
-	sbc	a, a
-	ld	h, a
 	ld	-8 (ix), b
 	ld	-7 (ix), l
 	xor	a, a
 	ld	-10 (ix), a
 	ld	-9 (ix), a
-	ld	b, -2 (ix)
-	ld	a, -1 (ix)
-	ex	a, b
+	ld	a, -2 (ix)
+	ld	b, -1 (ix)
 	or	a, -10 (ix)
 	ld	-6 (ix), a
 	ld	a, b
@@ -226,17 +222,14 @@ _hilo::
 	push	ix
 	ld	ix,sp
 	push	hl
-	ex	a, b
 	ld	0 (sp), hl
-	ld	l, a
-	ld	a, b
 	add	a, -2 (ix)
-	ld	b, a
-	ld	a, l
-	adc	a, -1 (ix)
 	ld	l, a
 	ld	a, b
-	ld	b, l
+	adc	a, -1 (ix)
+	ld	h, a
+	ld	a, l
+	ld	b, h
 	ld	sp, ix
 	pop	ix
 	ret

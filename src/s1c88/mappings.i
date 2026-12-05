@@ -23,9 +23,6 @@ static const ASM_MAPPING _s1c88_asxxxx_mapping[] = {
     { "enter",
       "push\tix\n"
       "ld\tix,sp" },
-    { "enters",
-      "push\tix\n"
-      "ld\tix,sp" },
     { "here", "." },
     { "optsdcc", ".optsdcc" },
     { NULL, NULL }
