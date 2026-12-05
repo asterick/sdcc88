@@ -6,7 +6,7 @@ ROM with the sdcc88 toolchain. For the compiler internals see
 
 ## 1. Get the SDK
 
-**Prebuilt (Linux x86-64, macOS arm64):** every release on the GitHub [Releases
+**Prebuilt (Linux x64/arm64/x86, macOS arm64/x64, Windows x64/arm64):** every release on the GitHub [Releases
 page](https://github.com/asterick/sdcc88/releases) ships relocatable
 `sdcc88-sdk-<version>-<platform>.tar.gz` tarballs (CI also attaches them to
 every green run as the `sdcc88-sdk-<platform>` artifacts). Unpack one anywhere —
@@ -14,14 +14,14 @@ no environment setup needed; the driver finds its tools, headers, and runtime
 relative to its own location:
 
 ```bash
-tar xzf sdcc88-sdk-v1.0-linux-x64.tar.gz      # or -darwin-arm64
+tar xzf sdcc88-sdk-<version>-linux-x64.tar.gz
 sdcc88-sdk/bin/sdcc -ms1c88 game.c -o game.ihx
 sdcc88-sdk/bin/romgen game.ihx game.min
 ```
 
 The package carries `bin/` (`sdcc sdcpp sdas88 sdld88 romgen`), the runtime +
 headers under `share/sdcc/`, this guide under `docs/`, and the `examples/hello`
-starter project. Binaries are dynamically linked against glibc/libstdc++.
+starter project.
 
 **Or build from source** — one command builds the whole toolchain from a clean
 checkout:
@@ -30,19 +30,21 @@ checkout:
 ./build.sh
 ```
 
-It builds, in order: the `sdcc` driver, the `sdcpp` preprocessor, the `sdas88`
+It exports the SDCC revision the port is based on (trunk r17348, version 4.6.5), adds
+the port, and builds, in order: the `sdcc` driver, the `sdcpp` preprocessor, the `sdas88`
 assembler, the `sdld88` linker, the `romgen` ROM tool, and the runtime
 (`crt0.rel` + `s1c88.lib` + device headers). Each step is idempotent, so re-running
 `./build.sh` only re-makes what changed (`--fresh` rebuilds everything). Dependencies
-(Debian/Ubuntu/WSL): `build-essential flex bison m4 gawk libboost-dev zlib1g-dev`.
+(Debian/Ubuntu/WSL): `build-essential flex bison m4 autoconf gawk libboost-dev zlib1g-dev
+python3`.
 
-The result, under `build/sdcc-4.5.0/`, is the SDK:
+The result, under `build/sdcc/`, is the SDK:
 
 ```
 bin/    sdcpp  sdas88  sdld88  romgen   (+ sdar/sdnm/...)
 src/    sdcc                              (the -ms1c88 driver)
 share/sdcc/lib/s1c88/      crt0.rel  s1c88.lib
-share/sdcc/include/s1c88/  pm.h
+share/sdcc/include/        the C library headers; s1c88/pm.h
 ```
 
 Put `bin/` and `src/` on your `PATH` (the example Makefile does this for you).
@@ -57,8 +59,8 @@ romgen game.ihx game.min            # Intel-HEX -> flat Pokémon Mini ROM
 ```
 
 `sdcc -ms1c88` automatically links the production `crt0` (the `"PM"` cartridge
-header + interrupt vector table + C startup) and `s1c88.lib` (the div/mul/mem/str
-support routines). The `.min` is byte 0 = physical `0x2100`; it boots on PokeMini
+header + interrupt vector table + C startup) and `s1c88.lib` (the compiler support
+routines and the C library — see §6). The `.min` is byte 0 = physical `0x2100`; it boots on PokeMini
 and real hardware.
 
 **Want source-level debugging bundled with the ROM?** `romgen` has a second output
@@ -116,30 +118,40 @@ vector numbers.
 
 | Area | Address | Holds |
 |---|---|---|
-| `_CODE` | `0x2100` | cartridge header (front of crt0) + code + library |
+| `_HEADER` (absolute) | `0x2100` | cartridge header: `"PM"`, the reset and interrupt slots, `"NINTENDO"` |
+| `_CODE` | `0x21D0` | code + library |
 | `_HOME`, `_GSINIT`, `_INITIALIZER` | (chained) | home code, init runners, ROM copy of initialized data |
-| `_DATA`, `_INITIALIZED` | `0x1000` | RAM variables (RAM is `0x1000-0x1FFF`) |
+| `_DATA`, `_INITIALIZED` | `0x1000` | RAM variables and the heap (RAM is `0x1000-0x1FFF`) |
 
 Useful options:
 
 - `--opt-code-size` — favor size over speed.
 - `--code-loc` / `--data-loc` — override the `_CODE` / `_DATA` base (rarely needed).
+- `--codeseg <name>` / `--constseg <name>` / `--dataseg <name>` (or `#pragma codeseg` /
+  `#pragma constseg`) — put a module's code, const data or variables in another area.
+- `--no-std-crt0` — do not link the default `crt0.rel` (supply your own startup).
+- `--fno-omit-frame-pointer` — always set up the frame pointer.
+- When invoking the linker yourself, `sdld88 -a AREA=addr` gives an area its base address.
+
+`--fomit-frame-pointer` and `--no-peep` are not supported.
 
 **`const` data and banks.** Plain `const` data (strings, tables) lives in the common
 bank and is read through ordinary 2-byte near pointers — so **all plain `const` data
 must fit in the common bank** (`0x2100-0x7FFF`). If code + const outgrows it, `romgen`
 stops with a *common-bank overflow* error rather than miscompiling. To put a large const
 table in a far bank, declare it `__far const` (it lands in the `_FAR` area and is read
-via the paged far-pointer path). Banked *code* is automatic — the linker splits oversized
-code across banks via `bcall`/`bjump`.
+via the paged far-pointer path).
 
 The **stack pointer is set by the BIOS** on reset (the S1C88 leaves SP undefined at
 power-on); the crt0 deliberately does not touch it, so the stack lives wherever the
 Pokémon Mini BIOS parks it.
 
-For **banked** (>32 KiB) ROMs and `__far` ROM data, code/data are placed at
-`(bank<<16)|logic` and `romgen --far=start-end` declares physical far ranges; see
-[`banked-branch.md`](banked-branch.md) and the `__far` notes in `abi-decision.md`.
+For **banked** (>32 KiB) ROMs, put code for bank *N* in its own area (for example
+`#pragma codeseg BANK1` → area `_BANK1`) and link that area at `(N<<16)|0x8000`
+(`-a _BANK1=0x18000`). Calls between banks need nothing special: every call is a
+`bcall`, and the linker inserts the bank switch where one is needed. `__far` ROM data
+is linked at its physical address and declared to `romgen` with `--far=start-end`. See
+[`banked-branch.md`](banked-branch.md) and the far-pointer section of `abi-decision.md`.
 
 ## 5. Interrupts
 
@@ -177,7 +189,25 @@ default — each unresolved slot decomposes to its own standalone do-nothing `re
 (You may still hand-name a function `irq_v<N>` instead of using `__interrupt(N)`.)
 `scripts/crt0-isr-smoke.sh` exercises this end to end.
 
-## 6. Verifying
+## 6. The C library
+
+`s1c88.lib` is the standard SDCC library compiled for the S1C88, linked automatically:
+
+- the compiler support routines (multiplication, division, shifts for `long` and
+  `long long`, single-precision `float`) and `<math.h>`;
+- the C library: `<string.h>`, `<stdlib.h>`, `<ctype.h>`, `<stdio.h>` (`printf`,
+  `sprintf`, …), `strtol` and friends, `qsort`/`bsearch`, the wide-character functions,
+  `<setjmp.h>`;
+- `malloc`/`free`/`realloc`/`calloc`, from a **256-byte default heap** in RAM. For a
+  different size, assemble your own copy of `device/lib/s1c88/heap.s` with another
+  size and link it with the program; it then replaces the library's. The heap is only
+  linked into programs that allocate.
+
+`printf` writes through `putchar`. The library's default `putchar` stores each byte to
+the emulator debug console (`DEBUG_OUT`); real hardware has no text console, so define
+your own `putchar` to draw text.
+
+## 7. Verifying
 
 The repo's harnesses run compiled code on the vendored emulator core:
 
@@ -185,16 +215,17 @@ The repo's harnesses run compiled code on the vendored emulator core:
 - `scripts/emu-test.sh` — the execution test cases.
 - `scripts/corpus-check.sh` — byte-identical codegen + clean assembly.
 
-## 7. Limitations
+## 8. Limitations
 
-- **`Unimplemented` build error.** The codegen has a few register-pressure corners (mostly under
-  `--reserve-regs-iy`) where it stops with `Unimplemented` rather than emit wrong code. It is a **loud
-  trap, never a silent miscompile** — if a build *succeeds*, the code is correct. Workarounds: drop
-  `--reserve-regs-iy`, or simplify the offending expression (split a wide bitwise/arith op, or reduce the
-  number of simultaneously-live pointers). The boundary categories are cataloged in
-  `docs/s1c88/abi-decision.md` ("Known codegen boundaries").
+- **`Unimplemented` build error.** The code generator has a few register-pressure corners where it
+  stops with `Unimplemented` rather than emit wrong code. It is a **loud trap, never a silent
+  miscompile**, and is not known to occur on real programs. Workaround: simplify the offending
+  expression (split a wide bitwise/arithmetic operation, or reduce the number of simultaneously live
+  pointers). The categories are listed in `docs/s1c88/abi-decision.md` ("Known codegen boundaries").
 - **`common-bank overflow` from `romgen`.** Plain `const` data outgrew the common bank — see §4
   (use `__far const` for large tables).
+- **`strtoll` on negative input** returns a wrong result. This is an SDCC issue (a constant
+  comparison on `unsigned long long` is misfolded), not specific to this port.
 
 Single-precision `float` works (add / subtract / multiply / divide / compares / int↔float casts), but is
 software-emulated and slow — fine for occasional math, not for hot loops on the Pokémon Mini.

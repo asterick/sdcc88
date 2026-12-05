@@ -71,7 +71,7 @@ is stored in the bank byte. Nothing else changes.
 - *In a relocatable area* the three `ld nb` bytes are removed from the output, and the code laid
   out behind them moves down by three bytes. "Behind" means the rest of that area and the
   relocatable areas the linker placed directly after it. An area given a base address with
-  `-b AREA=addr`, an area behind a gap, and anything in another 64 KB block of link addresses stay
+  `-a AREA=addr`, an area behind a gap, and anything in another 64 KB block of link addresses stay
   where they are. Absolute areas never move.
 - *In an absolute area* (the cartridge vector table) addresses are fixed, so the six bytes stay.
   The branch is moved to the front and the remaining three bytes become `nop`, so a dispatch

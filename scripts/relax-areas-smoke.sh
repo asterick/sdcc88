@@ -5,7 +5,7 @@
 #
 # Removing the `ld nb` of a banked branch moves the code laid out behind it:
 # the rest of its area and the relocatable areas placed directly after it.
-# An area based with `-b AREA=addr`, an area behind a gap in the layout and
+# An area based with `-a AREA=addr`, an area behind a gap in the layout and
 # another bank stay where they are.
 #
 # A banked branch in an absolute area is reordered (branch first, NOPs behind)

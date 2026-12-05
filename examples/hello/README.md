@@ -6,7 +6,7 @@ header (`<pm.h>`) and the C runtime (the support library is auto-linked).
 ## Build
 
 ```bash
-make            # -> hello.min  (a flat Pokémon Mini ROM)
+make            # -> hello.min (a flat Pokémon Mini ROM) + hello.minx (ROM + debug info)
 make run        # build + run on the bundled emulator
 make clean
 ```
@@ -19,11 +19,12 @@ Hello, Pokemon Mini!
 exit=0
 ```
 
-`make` runs two steps:
+`make` runs:
 
 ```
-sdcc -ms1c88 --opt-code-size hello.c -o hello.ihx   # compile + link (crt0 + s1c88.lib)
-romgen hello.ihx hello.min                          # Intel-HEX -> flat .min ROM
+sdcc -ms1c88 --opt-code-size --debug hello.c -o hello.ihx   # compile + link (crt0 + s1c88.lib)
+romgen hello.ihx hello.min                                  # Intel-HEX -> flat .min ROM
+romgen hello.ihx hello.minx                                 # the MINX debug container
 ```
 
 `hello.min` boots on PokeMini and real hardware (byte 0 = physical `0x2100`, the
