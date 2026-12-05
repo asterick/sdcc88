@@ -40,14 +40,7 @@ static char _s1c88_defaultRules[] = {
 #include "peeph.rul"
 };
 
-
-
-
-
-
-
 S1C88_OPTS s1c88_opts;
-
 
 static OPTION _s1c88_options[] = {
   {0, OPTION_CODE_SEG,        &options.code_seg, "<name> use this name for the code segment", CLAT_STRING},
@@ -57,7 +50,6 @@ static OPTION _s1c88_options[] = {
   {0, OPTION_FRAMEPOINTER,    &s1c88_opts.noOmitFramePtr, "Do not omit frame pointer"},
   {0, NULL}
 };
-
 
 static struct
 {
@@ -79,8 +71,6 @@ static char *_keywords[] = {
   "interrupt",
   NULL
 };
-
-
 
 extern PORT s1c88_port;
 
@@ -105,15 +95,6 @@ _s1c88_init (void)
   regsS1C88 = s1c88_regs;
   s1c88_init_asmops ();
 }
-
-
-
-
-
-
-
-
-
 
 static void
 _reset_regparm (struct sym_link *ftype)
@@ -209,9 +190,6 @@ _process_pragma (const char *s)
 {
   return process_pragma_tbl (pragma_tbl, s);
 }
-
-
-
 
 static bool
 _parseOptions (int *pargc, char **argv, int *i)
@@ -397,7 +375,6 @@ oclsExpense (struct memmap *oclass)
   return 0;
 }
 
-
 static const char *_s1c88LinkCmd[] = {
   "sdld88", "-nf", "$1", "$L", NULL
 };
@@ -494,7 +471,7 @@ PORT s1c88_port =
   /* The call overhead is the 3-byte CB:PC return frame of maximum mode plus
      the saved frame pointer. */
   { -1, 0, 0, 5, 0, 3, 0 },
-  { 
+  {
     -1,                         /* shifts never use support routines */
     true,                       /* use support routines for int x int -> long multiplication */
     false,                      /* do not use support routine for unsigned long x unsigned char -> unsigned long long multiplication */

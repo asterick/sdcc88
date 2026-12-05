@@ -116,13 +116,13 @@ static bool operand_sane(const operand *o, const assignment &a, unsigned short i
 {
   if(!o || !IS_SYMOP(o))
     return(true);
- 
+
   operand_map_t::const_iterator oi, oi_end;
   boost::tie(oi, oi_end) = G[i].operands.equal_range(OP_SYMBOL_CONST(o)->key);
-  
+
   if(oi == oi_end)
     return(true);
-  
+
   // In registers.
   if(std::binary_search(a.local.begin(), a.local.end(), oi->second))
     {
@@ -136,7 +136,7 @@ static bool operand_sane(const operand *o, const assignment &a, unsigned short i
         if(std::binary_search(a.local.begin(), a.local.end(), oi->second))
           return(false);
     }
- 
+
   return(true);
 }
 
@@ -261,18 +261,18 @@ return_cost(const assignment &a, unsigned short int i, const G_t &G, const I_t &
   float c = 0.0f;
 
   const iCode *ic = G[i].ic;
-  
+
   const operand *left = IC_LEFT(ic);
-  
+
   if(!left || !IS_SYMOP(left))
     return(default_instruction_cost(a, i, G, I));
 
   reg_t byteregs[4] = {-1, -1, -1, -1}; // Variables in registers are at most 4 bytes.
-  
+
   operand_map_t::const_iterator oi, oi_end;
 
   int size = 0;
-  
+
   boost::tie(oi, oi_end) = G[i].operands.equal_range(OP_SYMBOL_CONST(left)->key);
   if(oi != oi_end)
     {
@@ -295,13 +295,13 @@ return_cost(const assignment &a, unsigned short int i, const G_t &G, const I_t &
 
       if(byteregs[0] == REG_A)
         c -= 0.4f;
-        
+
       if(byteregs[0] == REG_L)
         c -= 1.0f;
       if(byteregs[1] == REG_H)
         c -= 1.0f;
     }
-    
+
   return(c);
 }
 
@@ -311,18 +311,18 @@ call_cost(const assignment &a, unsigned short int i, const G_t &G, const I_t &I)
   float c = 0.0f;
 
   const iCode *ic = G[i].ic;
-  
+
   const operand *result = IC_RESULT(ic);
-  
+
   if(!result || !IS_SYMOP(result))
     return(default_instruction_cost(a, i, G, I));
 
   reg_t byteregs[4] = {-1, -1, -1, -1}; // Variables in registers are at most 4 bytes.
-  
+
   operand_map_t::const_iterator oi, oi_end;
 
   int size = 0;
-  
+
   boost::tie(oi, oi_end) = G[i].operands.equal_range(OP_SYMBOL_CONST(result)->key);
   if(oi != oi_end)
     {
@@ -351,13 +351,13 @@ call_cost(const assignment &a, unsigned short int i, const G_t &G, const I_t &I)
 
       if(byteregs[0] == REG_A)
         c -= 0.4f;
-        
+
       if(byteregs[0] == REG_L)
         c -= 1.0f;
       if(byteregs[1] == REG_H)
         c -= 1.0f;
     }
-    
+
   return(c);
 }
 
@@ -365,24 +365,24 @@ template <class I_t>
 static void add_operand_conflicts_in_node(const cfg_node &n, I_t &I)
 {
   const iCode *ic = n.ic;
-  
+
   const operand *result = IC_RESULT(ic);
   const operand *left = IC_LEFT(ic);
   const operand *right = IC_RIGHT(ic);
 
   if(!result || !IS_SYMOP(result))
     return;
-    
-  if(!(ic->op == UNARYMINUS || ic->op == '+' || ic->op == '-' || ic->op == '|' || ic->op == BITWISEAND)) 
+
+  if(!(ic->op == UNARYMINUS || ic->op == '+' || ic->op == '-' || ic->op == '|' || ic->op == BITWISEAND))
     return; // Code generation can always handle all other operations.
-   
-  operand_map_t::const_iterator oir, oir_end, oirs; 
+
+  operand_map_t::const_iterator oir, oir_end, oirs;
   boost::tie(oir, oir_end) = n.operands.equal_range(OP_SYMBOL_CONST(result)->key);
   if(oir == oir_end)
     return;
-    
+
   operand_map_t::const_iterator oio, oio_end;
-  
+
   if(left && IS_SYMOP(left))
     for(boost::tie(oio, oio_end) = n.operands.equal_range(OP_SYMBOL_CONST(left)->key); oio != oio_end; ++oio)
       for(oirs = oir; oirs != oir_end; ++oirs)
@@ -392,7 +392,7 @@ static void add_operand_conflicts_in_node(const cfg_node &n, I_t &I)
           if(I[rvar].byte < I[ovar].byte)
             boost::add_edge(rvar, ovar, I);
         }
-        
+
   if(right && IS_SYMOP(right))
     for(boost::tie(oio, oio_end) = n.operands.equal_range(OP_SYMBOL_CONST(right)->key); oio != oio_end; ++oio)
       for(oirs = oir; oirs != oir_end; ++oirs)
@@ -467,10 +467,10 @@ bool operand_on_stack(const operand *o, const assignment &a, unsigned short int 
 
   if(OP_SYMBOL_CONST(o)->_isparm && !IS_REGPARM (OP_SYMBOL_CONST(o)->etype))
     return(true);
-    
+
   if(IS_TRUE_SYMOP(o) && OP_SYMBOL_CONST(o)->onStack)
     return(true);
-    
+
   if(OP_SYMBOL_CONST(o)->nRegs > 4) // Variables wider than 4 bytes are always spilt.
     return(true);
 
@@ -529,7 +529,7 @@ static bool Ainst_ok(const assignment &a, unsigned short int i, const G_t &G, co
 
   // Check if the result of this instruction is placed in A.
   bool result_in_A = operand_in_reg(IC_RESULT(ic), REG_A, ia, i, G);
-  
+
   // Check if an input of this instruction is placed in A.
   bool input_in_A = operand_in_reg(left, REG_A, ia, i, G) || operand_in_reg(right, REG_A, ia, i, G);
 
@@ -573,7 +573,6 @@ static bool Ainst_ok(const assignment &a, unsigned short int i, const G_t &G, co
     (IS_ITEMP(left) || IS_OP_LITERAL(left) || operand_on_stack(left, a, i, G)) &&
     (!right || IS_ITEMP(right) || IS_OP_LITERAL(right) || operand_on_stack(right, a, i, G)))
     {
-      
       if((operand_byte_in_reg(left, 0, REG_A, a, i, G) || !operand_in_reg(left, REG_A, ia, i, G)) &&
         (operand_byte_in_reg(right, 0, REG_A, a, i, G) || !operand_in_reg(right, REG_A, ia, i, G)) &&
         (operand_byte_in_reg(result, getSize(operandType(IC_RESULT(ic))) - 1, REG_A, a, i, G) || !result_in_A))
@@ -700,7 +699,7 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
   bool input_in_HL = input_in_L || input_in_H;
 
   const cfg_dying_t &dying = G[i].dying;
-  
+
   bool dying_L = result_in_L || dying.find(ia.registers[REG_L][1]) != dying.end() || dying.find(ia.registers[REG_L][0]) != dying.end();
   bool dying_H = result_in_H || dying.find(ia.registers[REG_H][1]) != dying.end() || dying.find(ia.registers[REG_H][0]) != dying.end();
 
@@ -822,7 +821,7 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
 
   if(ic->op == GET_VALUE_AT_ADDRESS && getSize(operandType(IC_RESULT(ic))) == 1 && !IS_BITVAR(getSpec(operandType(result))) &&
     operand_is_pair(left, a, i, G) && // Loads directly through hl.
-    IS_OP_LITERAL (right) && ulFromVal (OP_VALUE_CONST(right)) == 0) 
+    IS_OP_LITERAL (right) && ulFromVal (OP_VALUE_CONST(right)) == 0)
     return(true);
 
   if(ic->op == '=' && POINTER_SET(ic) && operand_in_reg(result, REG_IYL, ia, i, G) && I[ia.registers[REG_IYL][1]].byte == 0 && operand_in_reg(result, REG_IYH, ia, i, G)) // Stores directly through iy.
@@ -863,7 +862,7 @@ static bool IYinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
   bool result_in_IY = result_in_IYL || result_in_IYH;
 
   const cfg_dying_t &dying = G[i].dying;
-  
+
   bool dead_IYL = result_in_IYL || unused_IYL || dying.find(ia.registers[REG_IYL][1]) != dying.end() || dying.find(ia.registers[REG_IYL][0]) != dying.end();
   bool dead_IYH = result_in_IYH || unused_IYH || dying.find(ia.registers[REG_IYH][1]) != dying.end() || dying.find(ia.registers[REG_IYH][0]) != dying.end();
 
@@ -959,10 +958,10 @@ template <class G_t, class I_t>
 static void set_surviving_regs(const assignment &a, unsigned short int i, const G_t &G, const I_t &I)
 {
   iCode *ic = G[i].ic;
-  
+
   bitVectClear(ic->rMask);
   bitVectClear(ic->rSurv);
-  
+
   cfg_alive_t::const_iterator v, v_end;
   for (v = G[i].alive.begin(), v_end = G[i].alive.end(); v != v_end; ++v)
     {
@@ -1007,11 +1006,11 @@ template <class G_t, class I_t>
 static void assign_operands_for_cost(const assignment &a, unsigned short int i, const G_t &G, const I_t &I)
 {
   const iCode *ic = G[i].ic;
-  
+
   assign_operand_for_cost(IC_LEFT(ic), a, i, G, I);
   assign_operand_for_cost(IC_RIGHT(ic), a, i, G, I);
   assign_operand_for_cost(IC_RESULT(ic), a, i, G, I);
-    
+
   if(ic->op == SEND && ic->builtinSEND)
     assign_operands_for_cost(a, (unsigned short)*(adjacent_vertices(i, G).first), G, I);
 }
@@ -1052,7 +1051,7 @@ static float instruction_cost(const assignment &a, unsigned short int i, const G
     case GOTO:
     case INLINEASM:
       return(0.0f);
-      
+
     // Exact cost:
     case '!':
     case UNARYMINUS:
@@ -1102,10 +1101,10 @@ static float instruction_cost(const assignment &a, unsigned short int i, const G
 }
 
 template <class I_t>
-float weird_byte_order(const assignment &a, const I_t &I) 
+float weird_byte_order(const assignment &a, const I_t &I)
 {
   float c = 0.0f;
-  
+
   varset_t::const_iterator vi, vi_end;
   for(vi = a.local.begin(), vi_end = a.local.end(); vi != vi_end; ++vi)
     if(a.global[*vi] > 0 && (a.global[*vi] - 1) % 2 != I[*vi].byte % 2)
@@ -1119,7 +1118,7 @@ template <class I_t>
 bool local_assignment_insane(const assignment &a, const I_t &I, var_t lastvar)
 {
   varset_t::const_iterator v, v_end, v_old;
-  
+
   for(v = a.local.begin(), v_end = a.local.end(); v != v_end;)
     {
       v_old = v;
@@ -1190,7 +1189,7 @@ too_risky:
     }
 
   a = *ai_best;
-  
+
   varset_t newlocal;
   std::set_union(T[t].alive.begin(), T[t].alive.end(), a.local.begin(), a.local.end(), std::inserter(newlocal, newlocal.end()));
   a.local = newlocal;
@@ -1349,7 +1348,6 @@ static bool tree_dec_ralloc(T_t &T, G_t &G, const I_t &I, SI_t &SI)
       symbol *sym = (symbol *)(hTabItemWithKey(liveRanges, I[v].v));
       if(winner.global[v] >= 0)
         {
-         
           sym->regs[I[v].byte] = regsS1C88 + winner.global[v];
           sym->accuse = 0;
           sym->isspilt = false;
@@ -1424,7 +1422,7 @@ void s1c88_move_parms(void)
       val->sym->stack -= 2;
     }
 }
-  
+
 iCode *s1c88_ralloc2_cc(ebbIndex *ebbi)
 {
   eBBlock **const ebbs = ebbi->bbOrder;

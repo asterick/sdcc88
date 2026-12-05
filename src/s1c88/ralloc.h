@@ -24,8 +24,8 @@
 -------------------------------------------------------------------------*/
 #include "SDCCicode.h"
 #include "SDCCBBlock.h"
-#ifndef SDCCRALLOC_H
-#define SDCCRALLOC_H 1
+#ifndef S1C88_RALLOC_H
+#define S1C88_RALLOC_H 1
 
 enum
 {

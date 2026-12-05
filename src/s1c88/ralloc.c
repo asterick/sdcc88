@@ -117,7 +117,7 @@ s1c88_regWithIdx (int idx)
     }
 
   wassertl (0, "s1c88_regWithIdx not found");
-  exit (1);
+  return NULL;
 }
 
 /** Frees a register.
@@ -251,7 +251,6 @@ deassignLRs (iCode *ic, eBBlock *ebp)
 
   for (sym = hTabFirstItem (liveRanges, &k); sym; sym = hTabNextItem (liveRanges, &k))
     {
-
       symbol *psym = NULL;
       /* if it does not end here */
       if (sym->liveTo > ic->seq)
@@ -350,7 +349,7 @@ s1c88_rUmaskForOp_internal (const operand * op)
       if (!(sym->regs[j]) || sym->regs[j]->rIdx < 0 || sym->regs[j]->rIdx > CND_IDX)
         {
           werror (E_INTERNAL_ERROR, __FILE__, __LINE__, "s1c88_rUmaskForOp_internal: Register not found");
-          exit (0);
+          continue;
         }
       rumask = bitVectSetBit (rumask, sym->regs[j]->rIdx);
     }
@@ -620,11 +619,9 @@ s1c88_findAssignToSym (operand * op, iCode * ic)
 
   for (dic = ic->prev; dic; dic = dic->prev)
     {
-
       /* if definition by assignment */
       if (dic->op == '=' && !POINTER_SET (dic) && IC_RESULT (dic)->key == op->key)
         {
-
           /* we are interested only if defined in far space */
           /* or in stack space in case of + & - */
 
@@ -643,7 +640,6 @@ s1c88_findAssignToSym (operand * op, iCode * ic)
              as one of the three operands */
           if ((ic->op == '+' || ic->op == '-') && OP_SYMBOL (IC_RIGHT (dic))->onStack)
             {
-
               if (IC_RESULT (ic)->key != IC_RIGHT (dic)->key &&
                   IC_LEFT (ic)->key != IC_RIGHT (dic)->key && IC_RIGHT (ic)->key != IC_RIGHT (dic)->key)
                 return NULL;
@@ -676,7 +672,6 @@ s1c88_findAssignToSym (operand * op, iCode * ic)
     }
 
   return dic;
-
 
 }
 
@@ -899,7 +894,6 @@ packRegisters (eBBlock * ebp)
           bitVectnBitsOn (OP_USES (IC_RESULT (ic))) == 1 &&
           isOperandEqual (IC_RESULT (ic), IC_COND (ic->next)) && OP_SYMBOL (IC_RESULT (ic))->liveTo <= ic->next->seq)
         {
-
           OP_SYMBOL (IC_RESULT (ic))->regType = REG_CND;
           continue;
         }
@@ -954,7 +948,7 @@ joinPushes (iCode * lic)
 
       /* Find call */
       for(fic = uic; fic->op == IPUSH; fic = fic->next);
-      if (ic->op != CALL && fic->op != PCALL)
+      if (fic->op != CALL && fic->op != PCALL)
         continue;
       /* Both literals? */
       if (!IS_OP_LITERAL (IC_LEFT (ic)) || !IS_OP_LITERAL (IC_LEFT (uic)))
@@ -1080,7 +1074,6 @@ serialRegMark (eBBlock ** ebbs, int count)
               else if (!sym->for_newralloc)
                 {
                   s1c88SpillThis (sym);
-                  printf ("Spilt %s due to byte limit.\n", sym->name);
                 }
             }
         }
