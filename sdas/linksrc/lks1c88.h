@@ -33,12 +33,12 @@ extern  int     s1c88_planning; /*      set while s1c88_plan() rereads
                                  *      the input files
                                  */
 
-extern  VOID            s1c88_plan(void);
+extern  void            s1c88_plan(void);
 extern  a_uint          s1c88_addr(a_uint addr);
 extern  a_uint          s1c88_record(a_uint base);
 extern  a_uint          s1c88_symbol(a_uint target);
 extern  a_uint          s1c88_area(a_uint base, int mode, int rtp);
-extern  VOID            s1c88_bank(a_uint target, int rtp, a_uint *rtofst);
-extern  VOID            s1c88_branch(int mode, int rtp, a_uint relv);
+extern  void            s1c88_bank(a_uint target, int rtp, a_uint *rtofst);
+extern  void            s1c88_branch(int mode, int rtp, a_uint relv);
 
 #endif  /* __LKS1C88_H */

@@ -28,13 +28,12 @@
  * A register code is returned in e_addr, a value in the expression.
  */
 int
-addr(esp)
-struct expr *esp;
+addr(struct expr *esp)
 {
 	int c, indx, r;
 
 	if ((c = getnb()) == '#') {
-		expr(esp, 0);
+		expr(esp);
 		esp->e_mode = S_IMMED;
 	} else
 	if (c == LFIND) {
@@ -55,11 +54,11 @@ struct expr *esp;
 			char *save = ip;
 			if ((indx = admode(CR)) != 0 && (indx & 0xFF) == CR_BR &&
 			    (c = getnb()) == ':') {
-				expr(esp, 0);		/* (br:ll) */
+				expr(esp);		/* (br:ll) */
 				esp->e_mode = S_BRLL;
 			} else {
 				ip = save;		/* (hhll) */
-				expr(esp, 0);
+				expr(esp);
 				esp->e_mode = S_INDM;
 			}
 		}
@@ -87,7 +86,7 @@ struct expr *esp;
 			esp->e_addr = indx & 0xFF;
 			esp->e_base.e_ap = NULL;
 		} else {
-			expr(esp, 0);			/* displacement or label */
+			expr(esp);			/* displacement or label */
 			esp->e_mode = S_USER;
 		}
 		if ((c = getnb()) == LFIND) {		/* d(ix) / d(iy) / d(sp) */
@@ -115,8 +114,7 @@ struct expr *esp;
  * Returns the table value on a match, else 0.
  */
 int
-admode(sp)
-struct adsym *sp;
+admode(struct adsym *sp)
 {
 	char *ptr;
 	int i;
@@ -141,8 +139,7 @@ struct adsym *sp;
  * else returns 0.
  */
 int
-srch(str)
-char *str;
+srch(char *str)
 {
 	char *ptr;
 	ptr = ip;

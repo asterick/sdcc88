@@ -49,13 +49,13 @@
  *      apply the plan while the output is written.
  *
  *      lks1c88.c contains the following functions:
- *              VOID    s1c88_plan()
+ *              void    s1c88_plan()
  *              a_uint  s1c88_addr()
  *              a_uint  s1c88_record()
  *              a_uint  s1c88_symbol()
  *              a_uint  s1c88_area()
- *              VOID    s1c88_bank()
- *              VOID    s1c88_branch()
+ *              void    s1c88_bank()
+ *              void    s1c88_branch()
  */
 
 #define OP_NOP          0xFF
@@ -142,7 +142,7 @@ removed_below(a_uint addr)
  * with an explicit base address, at a gap in the layout and at a
  * 64K boundary.
  */
-static VOID
+static void
 build_chains(void)
 {
         struct area *p;
@@ -262,7 +262,7 @@ plan_removal(a_uint target, a_uint here, int tbank, int cbank, int rtp, int rtof
         return 1;
 }
 
-static VOID
+static void
 record_slot(int v)
 {
         if (nslots >= maxslots) {
@@ -276,7 +276,7 @@ record_slot(int v)
         slot_removed[nslots++] = (char) v;
 }
 
-/*)Function     VOID    s1c88_plan()
+/*)Function     void    s1c88_plan()
  *
  *      The function s1c88_plan() decides which banked branches are
  *      relaxed.  It is called once all areas have their addresses and
@@ -293,21 +293,22 @@ record_slot(int v)
  *
  *      functions called:
  *              int     nxtline()       lklex.c
- *              VOID    link_main()     lkmain.c
- *              VOID    library()       lklibr.c
- *              VOID    reloc()         lkrloc.c
+ *              void    link()          lkmain.c
+ *              void    library()       lklibr.c
+ *              void    reloc()         lkrloc.c
  *
  *      side effects:
  *              The plan is recorded for the following output pass.
  */
 
-VOID
+void
 s1c88_plan(void)
 {
         struct lfile *save_cfp = cfp, *save_filep = filep;
         FILE *save_sfp = sfp;
         struct head *save_hp = hp;
         int save_pass = pass, save_radix = radix, save_uflag = uflag;
+        a_uint save_p_mask = p_mask;
 
         s1c88_planning = 1;
         nslots = 0;
@@ -317,10 +318,11 @@ s1c88_plan(void)
         sfp = NULL;
         filep = linkp->f_flp;
         hp = NULL;
+        p_mask = DEFAULT_PMASK;
         radix = 10;
         while (nxtline()) {
                 ip = ib;
-                link_main();
+                link();
         }
         library();
         reloc('E');
@@ -333,6 +335,7 @@ s1c88_plan(void)
         pass = save_pass;
         radix = save_radix;
         uflag = save_uflag;
+        p_mask = save_p_mask;
 
         if (nremoved > 1)
                 qsort(removed, nremoved, sizeof(a_uint), cmp_addr);
@@ -422,7 +425,7 @@ s1c88_area(a_uint base, int mode, int rtp)
         return base - shift((base + offset) & a_mask);
 }
 
-/*)Function     VOID    s1c88_bank(target, rtp, rtofst)
+/*)Function     void    s1c88_bank(target, rtp, rtofst)
  *
  *              a_uint  target          address of the branch target
  *              int     rtp             index of the bank byte
@@ -435,7 +438,7 @@ s1c88_area(a_uint base, int mode, int rtp)
  *      bank of the target.
  */
 
-VOID
+void
 s1c88_bank(a_uint target, int rtp, a_uint *rtofst)
 {
         a_uint here = pc + (rtp - *rtofst);
@@ -476,7 +479,7 @@ s1c88_bank(a_uint target, int rtp, a_uint *rtofst)
         }
 }
 
-/*)Function     VOID    s1c88_branch(mode, rtp, relv)
+/*)Function     void    s1c88_branch(mode, rtp, relv)
  *
  *              int     mode            relocation mode
  *              int     rtp             index of the relocated field
@@ -488,7 +491,7 @@ s1c88_bank(a_uint target, int rtp, a_uint *rtofst)
  *      its slot and the three bytes behind it are filled with NOPs.
  */
 
-VOID
+void
 s1c88_branch(int mode, int rtp, a_uint relv)
 {
         a_uint disp;

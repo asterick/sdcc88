@@ -140,13 +140,13 @@ extern	struct	adsym	CR[];
 extern	struct	adsym	PALL[];
 
 	/* s1c88adr.c */
-extern	int	addr();
-extern	int	admode();
-extern	int	srch();
+extern	int	addr(struct expr *esp);
+extern	int	admode(struct adsym *sp);
+extern	int	srch(char *str);
 
 	/* asout.c */
-extern	VOID	outr1be(struct expr *esp, int r);
+extern	void	outr1be(struct expr *esp, int r);
 
 	/* s1c88mch.c */
-extern	VOID	machine();
-extern	VOID	minit();
+extern	void	machine(struct mne *mp);
+extern	void	minit(void);

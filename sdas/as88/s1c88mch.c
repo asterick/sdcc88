@@ -65,7 +65,7 @@ setbit(unsigned b)
 
 /* Return the next recorded decision.  Past the end of the table: long. */
 static unsigned
-getbit()
+getbit(void)
 {
 	unsigned f;
 
@@ -80,8 +80,8 @@ getbit()
 	return(f != 0);
 }
 
-VOID
-minit()
+void
+minit(void)
 {
 	hilo = 0;		/* little-endian */
 	bp = bb;
@@ -96,10 +96,8 @@ minit()
  * displacement is relative to the address of its last byte, and the linker
  * resolves R_PCR relative to the address after the field, hence the 1.
  */
-static VOID
-outpcr(esp, n)
-struct expr *esp;
-int n;
+static void
+outpcr(struct expr *esp, int n)
 {
 	if (esp->e_flag == 0 && esp->e_base.e_ap == NULL) {
 		esp->e_flag = 1;
@@ -112,9 +110,8 @@ int n;
 		outrw(esp, R_PCR);
 }
 
-VOID
-machine(mp)
-struct mne *mp;
+void
+machine(struct mne *mp)
 {
 	int op, rf, t1, t2, v1, v2, cfb, base, scc;
 	struct expr e1, e2;
@@ -423,7 +420,7 @@ struct mne *mp;
 			/* jp cc, target is a synonym of jrl cc, target. */
 			outab(0xEC + (v1 & 0xFF));
 			comma(1);
-			expr(&e2, 0);
+			expr(&e2);
 			outpcr(&e2, 2);
 			break;
 		}
@@ -438,7 +435,7 @@ struct mne *mp;
 			outab(4);		/* skip the 3-byte jrl */
 			comma(1);
 			outab(0xF3);
-			expr(&e2, 0);
+			expr(&e2);
 			outpcr(&e2, 2);
 			break;
 		}
@@ -488,7 +485,7 @@ struct mne *mp;
 		} else {
 			outab(op);
 		}
-		expr(&e2, 0);
+		expr(&e2);
 		outpcr(&e2, 1);
 		break;
 
@@ -501,7 +498,7 @@ struct mne *mp;
 		} else {
 			outab(op);
 		}
-		expr(&e2, 0);
+		expr(&e2);
 		outpcr(&e2, 2);
 		break;
 
@@ -513,7 +510,7 @@ struct mne *mp;
 			xerr('a', "djr requires the NZ condition.");
 			break;
 		}
-		expr(&e2, 0);
+		expr(&e2);
 		outpcr(&e2, 1);
 		break;
 
@@ -585,7 +582,7 @@ struct mne *mp;
 		} else {
 			v1 = -1;
 		}
-		expr(&e1, 0);
+		expr(&e1);
 
 		/*
 		 * A target in the current area is in the same bank: emit a plain
