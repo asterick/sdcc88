@@ -637,7 +637,7 @@ replace restart {
 	inc	sp
 } by {
 	; common peephole 50c eliminated dead push/inc sp pair.
-}
+} if same(%1 'ba' 'hl' 'ix' 'iy')
 
 replace restart {
 	pop	%1

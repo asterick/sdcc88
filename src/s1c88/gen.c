@@ -7209,7 +7209,7 @@ genPlus (iCode * ic)
         {
           /* Top-byte add into L with HL dead: the garbage in B only feeds H,
              which this result never reads. */
-          emit2 ("ld a, !immedbyte", (ulFromVal (IC_RIGHT (ic)->aop->aopu.aop_lit)) & 0xffu);
+          emit2 ("ld a, !immedbyte", (unsigned) byteOfVal (IC_RIGHT (ic)->aop->aopu.aop_lit, i));
           cost2 (2, 7);
           emit2 ("add hl, ba");
           cost2 (1, 11);
@@ -8487,6 +8487,18 @@ _getPairIdName (PAIR_ID id)
    a's high byte). A (the left operand) is preserved by construction; flags
    (incl. the carry chain) survive the push/pop. Any other operand is just
    emit3_o. */
+/* Load a byte that is being modified in place.  The operand's value
+   information describes its final value, not the intermediate one, so the
+   byte is always read from its location; the load leaves the flags alone. */
+static void
+loadWorkingByte (asmop *scratch, asmop *aop, int offset)
+{
+  const bool anything = aop->valinfo.anything;
+  aop->valinfo.anything = true;
+  cheapMove (scratch, 0, aop, offset, false);
+  aop->valinfo.anything = anything;
+}
+
 static void
 emit3_8alu (enum asminst inst, asmop *src, int soffset, const iCode *ic)
 {
@@ -8537,7 +8549,7 @@ emit3_shift (enum asminst inst, asmop *aop, int offset, const iCode *ic)
       emit2 (use_a ? "push a" : "push b");
       cost2 (2, 11);
     }
-  cheapMove (scr, 0, aop, offset, false);   /* ld scr, <byte>  — flag-neutral */
+  loadWorkingByte (scr, aop, offset);
   emit3 (inst, scr, 0);
   cheapMove (aop, offset, scr, 0, false);   /* ld <byte>, scr  — flag-neutral */
   if (!dead)
@@ -8569,7 +8581,7 @@ emit3_incdec (enum asminst inst, asmop *aop, int offset, const iCode *ic)
       emit2 ("push a");
       cost2 (2, 11);
     }
-  cheapMove (ASMOP_A, 0, aop, offset, false);   /* ld a, <byte>   — flag-neutral */
+  loadWorkingByte (ASMOP_A, aop, offset);
   emit3 (inst, ASMOP_A, 0);                      /* inc/dec a       — sets Z      */
   cheapMove (aop, offset, ASMOP_A, 0, false);    /* ld <byte>, a    — flag-neutral */
   if (!a_dead)
