@@ -1,23 +1,34 @@
 /*-------------------------------------------------------------------------
-   _mulsint2slong.c - signed 16x16 -> 32 widening multiply (s1c88)
+   _mulsint2slong.c - routine for signed 16x16 -> 32 bit multiplication
 
-   Used by the middle end for `int * int -> long` when
-   port->support.has_mulint2long is enabled (main.c).
+   Copyright (C) 2026, Bryon Vandiver
 
-   The 32-bit two's-complement product of two sign-extended 16-bit operands
-   equals the UNSIGNED 16x16 product of their bit patterns, minus — for each
-   negative operand — the OTHER operand's 16-bit value placed in the high word
-   (all mod 2^32):
+   This library is free software; you can redistribute it and/or modify it
+   under the terms of the GNU General Public License as published by the
+   Free Software Foundation; either version 2, or (at your option) any
+   later version.
 
-       sext(a) == (uint)a - (a<0 ? 2^16 : 0)             (mod 2^32)
-       sext(a)*sext(b) == U - a<0?( (uint)b << 16 ) - b<0?( (uint)a << 16 )
+   This library is distributed in the hope that it will be useful,
+   but WITHOUT ANY WARRANTY; without even the implied warranty of
+   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+   GNU General Public License for more details.
 
-   where U = the unsigned 16x16 product and the a<0*b<0 * 2^32 cross term
-   vanishes mod 2^32. So reuse the unsigned routine and apply the fixups.
+   You should have received a copy of the GNU General Public License
+   along with this library; see the file COPYING. If not, write to the
+   Free Software Foundation, 51 Franklin Street, Fifth Floor, Boston,
+   MA 02110-1301, USA.
 
-   SYMBOL: see _muluint2ulong.c — the mangled middle-end name `___mulsint2slong`
-   is aliased to the plain-named routine in this same module.
+   As a special exception, if you link this library with other files,
+   some of which are compiled with SDCC, to produce an executable,
+   this library does not by itself cause the resulting executable to
+   be covered by the GNU General Public License. This exception does
+   not however invalidate any other reasons why the executable file
+   might be covered by the GNU General Public License.
 -------------------------------------------------------------------------*/
+
+/* Modulo 2^32 the signed product equals the unsigned product of the operand
+   bit patterns, minus (b << 16) if a is negative and (a << 16) if b is
+   negative. */
 
 #include <sdcc-lib.h>
 
@@ -36,7 +47,7 @@ _swmul16 (int a, int b) __SDCC_NONBANKED
     return (long)u;
 }
 
-/* alias the middle end's mangled symbol to _swmul16 (same module, same addr) */
+/* Define the support routine symbol ___mulsint2slong as an alias of _swmul16. */
 void
 _swmul16_alias (void) __naked
 {

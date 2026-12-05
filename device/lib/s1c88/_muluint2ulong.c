@@ -1,28 +1,35 @@
 /*-------------------------------------------------------------------------
-   _muluint2ulong.c - unsigned 16x16 -> 32 widening multiply (s1c88)
+   _muluint2ulong.c - routine for unsigned 16x16 -> 32 bit multiplication
 
-   Used by the middle end for `unsigned int * unsigned int -> unsigned long`
-   when port->support.has_mulint2long is enabled (main.c), instead of widening
-   both operands to 32 bits and calling the full 32x32 __mullong.
+   Copyright (C) 2026, Bryon Vandiver
 
-   Built from four 8x8 -> 16 partial products: `(unsigned char)x * (unsigned
-   char)y` is recognised by the port as a native 8x8 multiply (the MLT
-   instruction, HL <- L*A), so this routine pulls no 32x32 multiply itself.
-   The product of two 16-bit values always fits in 32 bits, so the sum below
-   never overflows.
+   This library is free software; you can redistribute it and/or modify it
+   under the terms of the GNU General Public License as published by the
+   Free Software Foundation; either version 2, or (at your option) any
+   later version.
 
-   IMPORTANT: keep each partial product in a 16-bit (unsigned int) result, NOT a
-   32-bit one. With has_mulint2long enabled, a multiply whose RESULT is 32-bit is
-   itself rewritten by the middle end into a ___muluint2ulong call — so assigning
-   a partial product straight to `unsigned long` would make this routine call
-   itself. A 16-bit result context keeps it a plain native 8x8 multiply. The
-   widening into 32 bits then happens with adds/shifts only (no multiply).
+   This library is distributed in the hope that it will be useful,
+   but WITHOUT ANY WARRANTY; without even the implied warranty of
+   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+   GNU General Public License for more details.
 
-   SYMBOL: the middle end calls the mangled name `___muluint2ulong`, which no C
-   function name can emit (SDCC never produces a 3-underscore asm symbol from a
-   C identifier). So the routine is defined under a plain name and the mangled
-   symbol is aliased to it in this same module (sdas `=` assignment).
+   You should have received a copy of the GNU General Public License
+   along with this library; see the file COPYING. If not, write to the
+   Free Software Foundation, 51 Franklin Street, Fifth Floor, Boston,
+   MA 02110-1301, USA.
+
+   As a special exception, if you link this library with other files,
+   some of which are compiled with SDCC, to produce an executable,
+   this library does not by itself cause the resulting executable to
+   be covered by the GNU General Public License. This exception does
+   not however invalidate any other reasons why the executable file
+   might be covered by the GNU General Public License.
 -------------------------------------------------------------------------*/
+
+/* The product is the sum of four 8x8 -> 16 bit partial products, each a
+   single MLT instruction.  The partial products must have 16-bit type: a
+   multiplication with a 32-bit result would be compiled into a call to this
+   routine. */
 
 #include <sdcc-lib.h>
 
@@ -31,18 +38,17 @@ _uwmul16 (unsigned int a, unsigned int b) __SDCC_NONBANKED
 {
     unsigned char ah = a >> 8, bh = b >> 8;
 
-    /* four 8x8 -> 16 native multiplies (16-bit result keeps them native; see above) */
     unsigned int ll = (unsigned char)a * (unsigned char)b;    /* bytes 0..1 */
     unsigned int lh = (unsigned char)a * bh;                  /* bytes 1..2 */
     unsigned int hl = ah * (unsigned char)b;                  /* bytes 1..2 */
     unsigned int hh = ah * bh;                                /* bytes 2..3 */
 
-    /* widen + assemble with adds/shifts only (no multiply) */
     unsigned long mid = (unsigned long)lh + hl;               /* up to 17 bits */
     return (unsigned long)ll + (mid << 8) + ((unsigned long)hh << 16);
 }
 
-/* alias the middle end's mangled symbol to _uwmul16 (same module, same addr) */
+/* Define the support routine symbol ___muluint2ulong as an alias of _uwmul16;
+   a C identifier cannot produce that name. */
 void
 _uwmul16_alias (void) __naked
 {

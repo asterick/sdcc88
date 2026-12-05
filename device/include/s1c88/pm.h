@@ -1,13 +1,32 @@
 /*-------------------------------------------------------------------------
-   pm.h — Pokémon Mini (Epson S1C88) hardware register map for sdcc -ms1c88.
+   pm.h - register declarations for the Pokemon Mini (Epson S1C88)
 
-   Epson-datasheet / official-SDK register names. Addresses cross-checked
-   against the minimon emulator core (third_party/minimon-core) and the
-   EPSON/TASKING c88-pokemini header. All MMIO lives in the 0x2000-0x20FF
-   register page; every register is `volatile`.
+   Copyright (C) 2026, Bryon Vandiver
 
-   Usage:  #include <pm.h>
+   This library is free software; you can redistribute it and/or modify it
+   under the terms of the GNU General Public License as published by the
+   Free Software Foundation; either version 2, or (at your option) any
+   later version.
+
+   This library is distributed in the hope that it will be useful,
+   but WITHOUT ANY WARRANTY; without even the implied warranty of
+   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+   GNU General Public License for more details.
+
+   You should have received a copy of the GNU General Public License
+   along with this library; see the file COPYING. If not, write to the
+   Free Software Foundation, 51 Franklin Street, Fifth Floor, Boston,
+   MA 02110-1301, USA.
+
+   As a special exception, if you link this library with other files,
+   some of which are compiled with SDCC, to produce an executable,
+   this library does not by itself cause the resulting executable to
+   be covered by the GNU General Public License. This exception does
+   not however invalidate any other reasons why the executable file
+   might be covered by the GNU General Public License.
 -------------------------------------------------------------------------*/
+
+/* All registers are memory mapped at 0x2000-0x20FF. */
 #ifndef _PM_H
 #define _PM_H
 
@@ -18,12 +37,9 @@
 #define _SFR16(off)       (*(volatile unsigned int  *)(REG_BASE + (off)))
 
 /* ---- Debug console ----------------------------------------------------- */
-/* Storing a byte here prints one character on the minimon emulator's debug
-   console; it is the default target of putchar() (and therefore printf).  This
-   is a RAM mailbox just above the BIOS stack (0x1FF0), NOT an MMIO register, so
-   it is addressed directly rather than through _SFR8.  Real hardware has no text
-   console — define your own putchar() (e.g. drawing to the LCD via the PRC) to
-   override the library default; the linker then never pulls the default in. */
+/* A byte stored here is printed on the debug console of an emulator; the
+   hardware has no text console.  This is a RAM location, not a register.
+   The library putchar() writes to it. */
 #define DEBUG_OUT         (*(volatile unsigned char *)0x1FF8)
 
 /* ---- System / power ---------------------------------------------------- */
@@ -34,7 +50,7 @@
 
 /* ---- Seconds (real-time) timer ----------------------------------------- */
 #define SEC_CTRL          _SFR8(0x08)
-#define SEC_CNT           _SFR16(0x09)  /* 24-bit; LO/MID/HI below           */
+#define SEC_CNT           _SFR16(0x09)  /* low 16 bits of the 24-bit count   */
 #define SEC_CNT_LO        _SFR8(0x09)
 #define SEC_CNT_MID       _SFR8(0x0A)
 #define SEC_CNT_HI        _SFR8(0x0B)
@@ -47,7 +63,7 @@
 #define TMR3_SCALE        _SFR8(0x1C)
 #define TMR3_OSC          _SFR8(0x1D)
 
-/* ---- Programmable timers 1/2/3 (16-bit; _L/_H halves) ------------------- */
+/* ---- Programmable timers 1/2/3 (16-bit; _L/_H halves) ------------------ */
 #define TMR1_CTRL         _SFR16(0x30)
 #define TMR1_CTRL_L       _SFR8(0x30)
 #define TMR1_CTRL_H       _SFR8(0x31)
@@ -158,19 +174,16 @@
 #define IRQ4_IR_RECV      _BV(7)
 #define IRQ4_SHOCK        _BV(6)
 
-/* Cartridge interrupt VECTOR slot numbers — pass these to __interrupt(n):
- *
- *     void on_1hz(void) __interrupt(VEC_1HZ) { ... }   // installs as vector 12
- *
- * VEC_* is the CARTRIDGE IRQ slot (0..26), i.e. the crt0 header trampoline index
- * (slot N at 0x2102 + 6*N), NOT the raw hardware IRQ number. The PM BIOS forwards
- * a permuted subset of the 32 hardware IRQs to these 27 cart slots; the trailing
- * comment on each line is the hardware IRQ ($xx) it services. (Reference:
- * https://www.pokemon-mini.net/documentation/bios/ — the "Cart IRQ" column.)
- *
- * Hardware IRQs NOT forwarded to the cartridge (handled by the BIOS, no slot):
- * div-by-zero ($01), watchdog ($02), unused ($11/$12), cartridge-eject ($13). */
-#define VEC_RESET             0   /* HW $00  reset (crt0 __start; not user-overridable) */
+/* Cartridge interrupt vector numbers, for use with __interrupt(n):
+
+       void on_1hz(void) __interrupt(VEC_1HZ) { ... }
+
+   The BIOS forwards hardware interrupts to 27 vector slots in the cartridge
+   header (slot n at 0x2102 + 6*n); VEC_* is the slot number, and the comment
+   gives the hardware interrupt it serves.  Division by zero ($01), watchdog
+   ($02), cartridge eject ($13) and $11/$12 are handled by the BIOS and have
+   no slot. */
+#define VEC_RESET             0   /* HW $00  reset (startup code) */
 #define VEC_PRC_COMPLETE      1   /* HW $03  PRC copy complete */
 #define VEC_PRC_FRAME         2   /* HW $04  PRC frame divider overflow */
 #define VEC_TIM2_HI_UF        3   /* HW $05  Timer2 upper-8 underflow */
@@ -193,9 +206,9 @@
 #define VEC_KEYC              20  /* HW $1A  C key */
 #define VEC_KEYB              21  /* HW $1B  B key */
 #define VEC_KEYA              22  /* HW $1C  A key */
-#define VEC_UNKNOWN3          23  /* HW $1D  (no cart description on the BIOS page) */
-#define VEC_UNKNOWN4          24  /* HW $1E  (no cart description on the BIOS page) */
-#define VEC_UNKNOWN5          25  /* HW $1F  (no cart description on the BIOS page) */
+#define VEC_UNKNOWN3          23  /* HW $1D  undocumented */
+#define VEC_UNKNOWN4          24  /* HW $1E  undocumented */
+#define VEC_UNKNOWN5          25  /* HW $1F  undocumented */
 #define VEC_CART              26  /* HW $14  cartridge IRQ */
 
 /* ---- Audio ------------------------------------------------------------- */
@@ -234,7 +247,7 @@
 #define RATE_18FPS        (5 << 1)
 #define RATE_9FPS         (7 << 1)
 
-/* ---- LCD controller (Seiko driver, direct register access) ------------- */
+/* ---- LCD controller (direct register access) --------------------------- */
 #define LCD_CTRL          _SFR8(0xFE)
 #define LCD_DATA          _SFR8(0xFF)
 
@@ -254,7 +267,7 @@ typedef volatile struct {
 #define OAM_INVERT        _BV(2)
 #define OAM_ENABLE        _BV(3)
 
-/* ---- CPU clock divider settings (TMRx_OSC / SYS_CTRL) ------------------- */
+/* ---- CPU clock divider settings (TMRx_OSC / SYS_CTRL) ------------------ */
 #define CLK_CPU_2MHZ      0
 #define CLK_CPU_500KHZ    1
 #define CLK_CPU_125KHZ    2
@@ -264,7 +277,7 @@ typedef volatile struct {
 #define CLK_CPU_3906HZ    6
 #define CLK_CPU_976HZ     7
 
-/* Spin until the PRC finishes a frame (and acknowledge it). */
+/* Wait until the PRC has finished a frame, and acknowledge it. */
 #define wait_vsync()  do {                              \
         IRQ_ACT1 = IRQ1_PRC_COMPLETE;                   \
         while (!(IRQ_ACT1 & IRQ1_PRC_COMPLETE)) { }     \
