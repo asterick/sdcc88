@@ -1,5 +1,5 @@
 /*-------------------------------------------------------------------------
-  peep.h - header file for peephole optimizer helper functions
+  peep.h - peephole optimizer helper functions for the Epson S1C88
 
   Written By -  Philipp Klaus Krause
 

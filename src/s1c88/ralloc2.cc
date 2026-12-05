@@ -32,9 +32,8 @@ extern "C"
   bool s1c88_should_omit_frame_ptr;
 }
 
-/* Must match the ralloc.h *_IDX ordinals: A,B,L,H are the allocatable S1C88
-   byte GPRs (indices 0-3); IYL,IYH (4-5) are never assigned by the allocator
-   (they are >= port->num_regs == 4) but are ASMOP_IY's byte representation. */
+/* Must match the *_IDX ordinals in ralloc.h.  Only A, B, L and H are below
+   port->num_regs and get assigned; IYL and IYH name the bytes of IY. */
 #define REG_A 0
 #define REG_B 1
 #define REG_L 2
@@ -49,7 +48,7 @@ float default_operand_cost(const operand *o, const assignment &a, unsigned short
 
   operand_map_t::const_iterator oi, oi_end;
 
-  var_t byteregs[4];    // Todo: Change this when sdcc supports variables larger than 4 bytes in registers.
+  var_t byteregs[4];    // Variables in registers are at most 4 bytes.
   unsigned short int size;
 
   if(o && IS_SYMOP(o))
@@ -76,7 +75,7 @@ float default_operand_cost(const operand *o, const assignment &a, unsigned short
 
               // Penalty for not placing 2- and 4-byte variables in register pairs
               if ((size == 2 || size == 4) &&
-                  (byteregs[1] != byteregs[0] + 1 || byteregs[0] != REG_L)) // Todo: also treat BA (low byte A) as a pair here?
+                  (byteregs[1] != byteregs[0] + 1 || byteregs[0] != REG_L))
                 c += 2.0f;
               if (size == 4 &&
                   (byteregs[3] != byteregs[2] + 1 || byteregs[0] != REG_L))
@@ -181,7 +180,7 @@ assign_cost(const assignment &a, unsigned short int i, const G_t &G, const I_t &
   if(!right || !IS_SYMOP(right) || !result || !IS_SYMOP(result) || POINTER_GET(ic) || POINTER_SET(ic))
     return(default_instruction_cost(a, i, G, I));
 
-  reg_t byteregs[4] = {-1, -1, -1, -1}; // Todo: Change this when sdcc supports variables larger than 4 bytes in register allocation.
+  reg_t byteregs[4] = {-1, -1, -1, -1}; // Variables in registers are at most 4 bytes.
 
   operand_map_t::const_iterator oi, oi_end;
 
@@ -268,7 +267,7 @@ return_cost(const assignment &a, unsigned short int i, const G_t &G, const I_t &
   if(!left || !IS_SYMOP(left))
     return(default_instruction_cost(a, i, G, I));
 
-  reg_t byteregs[4] = {-1, -1, -1, -1}; // Todo: Change this when sdcc supports variables larger than 4 bytes.
+  reg_t byteregs[4] = {-1, -1, -1, -1}; // Variables in registers are at most 4 bytes.
   
   operand_map_t::const_iterator oi, oi_end;
 
@@ -318,7 +317,7 @@ call_cost(const assignment &a, unsigned short int i, const G_t &G, const I_t &I)
   if(!result || !IS_SYMOP(result))
     return(default_instruction_cost(a, i, G, I));
 
-  reg_t byteregs[4] = {-1, -1, -1, -1}; // Todo: Change this when sdcc supports variables larger than 4 bytes.
+  reg_t byteregs[4] = {-1, -1, -1, -1}; // Variables in registers are at most 4 bytes.
   
   operand_map_t::const_iterator oi, oi_end;
 
@@ -375,7 +374,7 @@ static void add_operand_conflicts_in_node(const cfg_node &n, I_t &I)
     return;
     
   if(!(ic->op == UNARYMINUS || ic->op == '+' || ic->op == '-' || ic->op == '|' || ic->op == BITWISEAND)) 
-    return; // Code generation can always handle all other operations. Todo: Handle |, BITWISEAND and float UNARYMINUS there as well.
+    return; // Code generation can always handle all other operations.
    
   operand_map_t::const_iterator oir, oir_end, oirs; 
   boost::tie(oir, oir_end) = n.operands.equal_range(OP_SYMBOL_CONST(result)->key);
@@ -439,7 +438,7 @@ static bool operand_in_reg(const operand *o, const i_assignment_t &ia, unsigned 
   return(false);
 }
 
-// Return true, iff the operand is placed in a reg.
+// Return true, iff the byte at offset of the operand is placed in r.
 template <class G_t>
 static bool operand_byte_in_reg(const operand *o, int offset, reg_t r, const assignment &a, unsigned short int i, const G_t &G)
 {
@@ -472,7 +471,7 @@ bool operand_on_stack(const operand *o, const assignment &a, unsigned short int 
   if(IS_TRUE_SYMOP(o) && OP_SYMBOL_CONST(o)->onStack)
     return(true);
     
-  if(OP_SYMBOL_CONST(o)->nRegs > 4) // currently all variables > 4 Byte are spilt in ralloc.c.
+  if(OP_SYMBOL_CONST(o)->nRegs > 4) // Variables wider than 4 bytes are always spilt.
     return(true);
 
   operand_map_t::const_iterator oi, oi_end;
@@ -527,8 +526,6 @@ static bool Ainst_ok(const assignment &a, unsigned short int i, const G_t &G, co
   // Some instructions don't touch registers.
   if(SKIP_IC2(ic))
     return(true);
-
-  //std::cout << "Ainst_ok at " << G[i].ic->key << ": A = (" << ia.registers[REG_A][0] << ", " << ia.registers[REG_A][1] << "), inst " << i << ", " << ic->key << "\n";
 
   // Check if the result of this instruction is placed in A.
   bool result_in_A = operand_in_reg(IC_RESULT(ic), REG_A, ia, i, G);
@@ -646,7 +643,6 @@ static bool Ainst_ok(const assignment &a, unsigned short int i, const G_t &G, co
         !(ic->op == '*' && (IS_ITEMP(IC_LEFT(ic)) || IS_OP_LITERAL(IC_LEFT(ic))) && (IS_ITEMP(IC_RIGHT(ic)) || IS_OP_LITERAL(IC_RIGHT(ic)))) &&
         !((ic->op == '-' || ic->op == '+' || ic->op == EQ_OP) && IS_OP_LITERAL(IC_RIGHT(ic))))
         {
-          //std::cout << "Last use: Dropping at " << i << ", " << ic->key << "(" << int(ic->op) << ")\n";
           return(false);
         }
     }
@@ -655,7 +651,6 @@ static bool Ainst_ok(const assignment &a, unsigned short int i, const G_t &G, co
          ic->op != IFX &&
          ic->op != JUMPTABLE)
     {
-      //std::cout << "Intermediate use: Dropping at " << i << ", " << ic->key << "(" << int(ic->op) << "\n";
       return(false);
     }
 
@@ -674,11 +669,8 @@ static bool Ainst_ok(const assignment &a, unsigned short int i, const G_t &G, co
       ic->op != PCALL &&
       !((ic->op == LEFT_OP || ic->op == RIGHT_OP) && IS_OP_LITERAL(right)))
     {
-      //std::cout << "First use: Dropping at " << i << ", " << ic->key << "(" << int(ic->op) << "\n";
       return(false);
     }
-
-  //std::cout << "Default OK\n";
 
   return(true);
 }
@@ -731,18 +723,6 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
     (IS_VALOP(right) || operand_in_reg(right, ia, i, G) && !(exstk && operand_on_stack(ic->left, a, i, G)) && (!isOperandInDirSpace(ic->left) || getSize(operandType(ic->left)) == 1)))
     return(true);
 
-  // Due to lack of ex hl, (sp), the generic push code generation fallback needs to be able to use hl if we can't just push a pair or use a.
-  
-
-  
-
-  // For some operations, stack access using hl will trash the value there.
-  
-  
-
-  
-  
-
   // HL overwritten by result.
   if(result_only_HL && ic->op == PCALL)
     return(true);
@@ -753,7 +733,6 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
   if(exstk &&
      (operand_on_stack(result, a, i, G) + operand_on_stack(left, a, i, G) + operand_on_stack(right, a, i, G) >= 2) &&
      (result && IS_SYMOP(result) && getSize(operandType(result)) >= 2 || !result_only_HL))
-     // Todo: Make this more accurate to get better code when using --fomit-frame-pointer
     return(false);
   if(exstk && (operand_on_stack(left, a, i, G) || operand_on_stack(right, a, i, G)) && (ic->op == '>' || ic->op == '<'))
     return(false);
@@ -777,8 +756,6 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
   if((ic->op == '+' || ic->op == '-' || ic->op == UNARYMINUS) && getSize(operandType(result)) >= 2 &&
     (IS_TRUE_SYMOP (result) && !operand_on_stack(result, a, i, G) || (operand_on_stack(left, a, i, G) ? exstk : IS_TRUE_SYMOP (left)) || (operand_on_stack(right, a, i, G) ? exstk : IS_TRUE_SYMOP (right)))) // Might use (hl).
     return(false);
-
-  
 
   // HL overwritten by result.
   if(result_only_HL && !POINTER_SET(ic) &&
@@ -822,13 +799,8 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
     return(true);
   if(ic->op == IPUSH) // Can handle anything.
     return(true);
-  // A pointer occupying both L and H is fine for codegen — but a 2-byte pointer
-  // allocated SWAPPED (low in H, high in L) that survives the ic forces
-  // genPointerGet into a save/restore of the pair (the in-place swap that forms
-  // hl would otherwise destroy it). Don't bless that layout here; let the
-  // default reject it so the allocator picks the proper order. (Found by the
-  // macOS CI diff gate: darwin's Boost tie-break chose the swapped layout for
-  // cflow2's count_ab pointer and miscompiled it.)
+  // A 2-byte pointer in HL that stays live must have its low byte in L:
+  // forming hl from a swapped one would destroy it.
   if(POINTER_GET(ic) && input_in_L && input_in_H && (getSize(operandType(IC_RESULT(ic))) == 1 || !result_in_HL) &&
     (getSize(operandType(IC_LEFT(ic))) != 2 || operand_is_pair(left, a, i, G) || dying_L && dying_H))
     return(true);
@@ -845,18 +817,18 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
   if ((!POINTER_SET(ic) && !POINTER_GET(ic) && ((ic->op == '=' || ic->op == CAST || ic->op == UNARYMINUS || ic->op == RIGHT_OP || IS_BITWISE_OP(ic) || (ic->op == '+' && getSize(operandType(IC_RESULT(ic))) == 1) || (ic->op == '+'))))) // addition might need to use add hl, rr.
     return(true);
 
-  if((ic->op == '<' || ic->op == '>') && (IS_ITEMP(left) || IS_OP_LITERAL(left) || IS_ITEMP(right) || IS_OP_LITERAL(right))) // Todo: Fix for large stack.
+  if((ic->op == '<' || ic->op == '>') && (IS_ITEMP(left) || IS_OP_LITERAL(left) || IS_ITEMP(right) || IS_OP_LITERAL(right)))
     return(true);
 
   if(ic->op == CALL)
     return(true);
 
   if(ic->op == GET_VALUE_AT_ADDRESS && getSize(operandType(IC_RESULT(ic))) == 1 && !IS_BITVAR(getSpec(operandType(result))) &&
-    operand_is_pair(left, a, i, G) && // Use ld a, (dd) or ld r, 0 (iy).
+    operand_is_pair(left, a, i, G) && // Loads directly through hl.
     IS_OP_LITERAL (right) && ulFromVal (OP_VALUE_CONST(right)) == 0) 
     return(true);
 
-  if(ic->op == '=' && POINTER_SET(ic) && operand_in_reg(result, REG_IYL, ia, i, G) && I[ia.registers[REG_IYL][1]].byte == 0 && operand_in_reg(result, REG_IYH, ia, i, G)) // Uses ld 0 (iy), l etc
+  if(ic->op == '=' && POINTER_SET(ic) && operand_in_reg(result, REG_IYL, ia, i, G) && I[ia.registers[REG_IYL][1]].byte == 0 && operand_in_reg(result, REG_IYH, ia, i, G)) // Stores directly through iy.
     return(true);
 
   if(ic->op == '=' && POINTER_SET(ic) && !result_only_HL) // loads result pointer into (hl) first.
@@ -865,8 +837,7 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
   if((ic->op == '=' || ic->op == CAST) && !POINTER_GET(ic) && !input_in_HL)
     return(true);
 
-  // Replaces former default drop here.
-  if (ic->op == GET_VALUE_AT_ADDRESS || POINTER_SET(ic) || ic->op == ADDRESS_OF || ic->op == '*' || ic->op == '/' || ic->op == '%' || ic->op == JUMPTABLE) // Some operations always use hl ('/' and '%' are the native DIV: HL / A -> L, H). TODO: See if they can be changed to save / restore a hl in use or use hl only when free.
+  if (ic->op == GET_VALUE_AT_ADDRESS || POINTER_SET(ic) || ic->op == ADDRESS_OF || ic->op == '*' || ic->op == '/' || ic->op == '%' || ic->op == JUMPTABLE) // These always use hl (the native DIV computes HL / A into L and H).
     return(false);
   if(exstk && (operand_on_stack(result, a, i, G) || IS_TRUE_SYMOP (result) || operand_on_stack(left, a, i, G) || IS_TRUE_SYMOP (left) || operand_on_stack(right, a, i, G) || IS_TRUE_SYMOP (right))) // hl used as pointer to operand.
     return(false);
@@ -880,9 +851,6 @@ static bool IYinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
   const iCode *ic = G[i].ic;
 
   const i_assignment_t &ia = a.i_assignment;
-
-  /*if(ic->key == 40)
-    std::cout << "1IYinst_ok: at (" << i << ", " << ic->key << ")\nIYL = (" << ia.registers[REG_IYL][0] << ", " << ia.registers[REG_IYL][1] << "), IYH = (" << ia.registers[REG_IYH][0] << ", " << ia.registers[REG_IYH][1] << ")inst " << i << ", " << ic->key << "\n";*/
 
   bool exstk = (s1c88_should_omit_frame_ptr || (currFunc && currFunc->stack > 127));
 
@@ -908,20 +876,13 @@ static bool IYinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
   bool input_in_IYH = operand_in_reg(left, REG_IYH, ia, i, G) || operand_in_reg(right, REG_IYH, ia, i, G);
   bool input_in_IY = input_in_IYL || input_in_IYH;
 
-  //const std::set<var_t> &dying = G[i].dying;
-  
-  //bool dying_IYL = result_in_IYL || dying.find(ia.registers[REG_IYL][1]) != dying.end() || dying.find(ia.registers[REG_IYL][0]) != dying.end();
-  //bool dying_IYH = result_in_IYH || dying.find(ia.registers[REG_IYH][1]) != dying.end() || dying.find(ia.registers[REG_IYH][0]) != dying.end();
-
-  //bool result_only_IY = (result_in_IYL || unused_IYL || dying_IYL) && (result_in_IYH || unused_IYH || dying_IYH);
-
   if(unused_IYL && unused_IYH)
     return(true); // Register IY not in use.
 
   if(SKIP_IC2(ic))
     return(true);
 
-  if(exstk && (operand_on_stack(result, a, i, G) || operand_on_stack(left, a, i, G) || operand_on_stack(right, a, i, G))) // Todo: Make this more accurate to get better code when using --fomit-frame-pointer
+  if(exstk && (operand_on_stack(result, a, i, G) || operand_on_stack(left, a, i, G) || operand_on_stack(right, a, i, G)))
     return(false);
 
   // Some instructions can handle anything.
@@ -971,10 +932,8 @@ static bool IYinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
     return(false);
 
   if(result_in_IY &&
-    (ic->op == '-' || ic->op == UNARYMINUS)) // todo: More instructions that can write iy.
+    (ic->op == '-' || ic->op == UNARYMINUS))
     return(true);
-
-  // Todo: Multiplication.
 
   if(ic->op == LEFT_OP)
     return(true);
@@ -996,7 +955,7 @@ static bool IYinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
 template <class G_t, class I_t>
 bool DEinst_ok(const assignment &a, unsigned short int i, const G_t &G, const I_t &I)
 {
-  return(true); // No second scratch pair to constrain on the S1C88.
+  return(true); // No further register pair to constrain.
 }
 
 template <class G_t, class I_t>
@@ -1112,7 +1071,7 @@ static float instruction_cost(const assignment &a, unsigned short int i, const G
     case PCALL:
     case RETURN:
     case '*':
-    case '/': // Native DIV only — wide / signed divisions were converted to support calls before allocation.
+    case '/': // Native DIV only; other divisions have become support calls.
     case '%':
     case '>':
     case '<':
@@ -1297,7 +1256,7 @@ static float rough_cost_estimate(const assignment &a, unsigned short int i, cons
         {
           if (a.global[*v] == REG_H && a.global[*v - 1] >= 0 && a.global[*v - 1] != REG_L)
             c += 16.0f;
-          if (a.global[*v] == REG_B && a.global[*v - 1] >= 0) // (was != REG_C, which never matched; Todo: != REG_A would reward BA pairing)
+          if (a.global[*v] == REG_B && a.global[*v - 1] >= 0)
             c += 16.0f;
         }
     }
@@ -1315,7 +1274,7 @@ static void extra_ic_generated(iCode *ic)
     {
       iCode *ifx = ic->next;
 
-      if (!IS_ITEMP (ic->result) /*&& !isOperandGlobal (ic->left)*/)
+      if (!IS_ITEMP (ic->result) )
         return;
 
       if (!IS_OP_LITERAL (ic->right))
@@ -1385,7 +1344,6 @@ static bool tree_dec_ralloc(T_t &T, G_t &G, const I_t &I, SI_t &SI)
   std::cout.flush();
 #endif
 
-  // Todo: Make this an assertion
   if(winner.global.size() != boost::num_vertices(I))
     {
       std::cerr << "ERROR: No Assignments at root\n";
@@ -1422,7 +1380,7 @@ static bool tree_dec_ralloc(T_t &T, G_t &G, const I_t &I, SI_t &SI)
 }
 
 // Omit the frame pointer for functions with low register pressure and few parameter accesses.
-// This is just a heuristic, including the magic value of 21. Many other, more complex heuristics have been tried, but didn't perform better for the regression tests.
+// This is a heuristic.
 template <class G_t>
 static bool omit_frame_ptr(const G_t &G)
 {

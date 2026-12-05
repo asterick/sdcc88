@@ -1,6 +1,6 @@
 /*-------------------------------------------------------------------------
 
-  SDCCralloc.h - header file register allocation
+  ralloc.h - register allocation for the Epson S1C88
 
                 Written By -  Sandeep Dutta . sandeep.dutta@usa.net (1998)
 

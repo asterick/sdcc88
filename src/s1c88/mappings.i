@@ -18,12 +18,12 @@ static const ASM_MAPPING _s1c88_asxxxx_mapping[] = {
       "ld hl, #%d\n"
       "add\thl, sp" },
     { "mems", "(%s)" },
-    /* S1C88 __far: the page byte (bits 16-23) of a 24-bit symbol address */
+    /* The page byte (bits 16-23) of a 24-bit symbol address */
     { "bankimmeds", "#((%s) >> 16)" },
     { "enter",
       "push\tix\n"
       "ld\tix,sp" },
-    { "enters",            /* S1C88: no enter helper in the runtime — inline */
+    { "enters",
       "push\tix\n"
       "ld\tix,sp" },
     { "here", "." },

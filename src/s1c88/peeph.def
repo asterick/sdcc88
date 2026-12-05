@@ -1,4 +1,4 @@
-// peeph.def - S1C88 peephole rules
+// peeph.def - peephole rules for the Epson S1C88
 //
 // (c) Philipp Klaus Krause (pkk@spth.de, philipp@colecovision.eu) 2006 - 2021
 // (c) Sebastian 'basxto' Riedel (sdcc@basxto.de) 2020 - 2022
@@ -320,7 +320,6 @@ replace restart {
 
 
 
-//TODO: remove if unused
 
 replace restart {
 	ld	%4,%1
@@ -1030,7 +1029,7 @@ replace restart {
 	%3	%5
 	%4	%1, %2
 } if same(%3 'inc' 'dec'), same(%5 'hl'), same(%4 'ld' 'cp' 'add' 'adc' 'and' 'or' 'xor' 'sub' 'sbc' 'bit'), operandsNotRelated(%1 %5), operandsNotRelated(%2 %5), notUsed('f')
-// S1C88: 16-bit inc/dec hl sets Z/V/N — only reorder when flags are dead. (96b)
+// 16-bit inc/dec sets Z, V and N, so the reordering needs dead flags.
 
 replace restart {
 	%2	%1
@@ -1040,7 +1039,7 @@ replace restart {
 	%3	%4
 	%2	%1
 } if same(%3 'inc' 'dec'), same(%4 'hl'), same(%2 'inc' 'dec' 'rl' 'rlc' 'rr' 'rrc' 'srl' 'sla' 'sra' 'swap'), operandsNotRelated(%1 %4), operandsNotRelated(%2 %4), notUsed('f')
-// S1C88: 16-bit inc/dec hl sets Z/V/N — only reorder when flags are dead. (96c)
+// 16-bit inc/dec sets Z, V and N, so the reordering needs dead flags.
 
 replace restart {
 	%2	%1
@@ -1050,8 +1049,7 @@ replace restart {
 	%3	%4
 	%2	%1
 } if same(%3 'inc' 'dec'), same(%4 'hl'), same(%2 'push' 'pop'), notSame(%1 %4)
-// 96d needs no notUsed('f') (cf. 96a-c): push/pop are flag-neutral, so reordering
-// inc/dec hl around them leaves the net flag state unchanged even on the S1C88.
+// push and pop leave the flags alone, so this reordering needs no dead flags.
 
 replace restart {
 	ld	%1, a
@@ -1060,8 +1058,6 @@ replace restart {
 	ld	%1, a
 	; common peephole 98 removed redundant load from %1 into a.
 } if notVolatile(%1)
-// This gives many false negatives and without the test no problems are encountered in the regression tests
-// Maybe we can try this after 2.7.0 release
 
 replace restart {
 	ld	%2 (ix), %1
@@ -1661,9 +1657,8 @@ replace restart {
 } if symmParmStack(%1), notSame(%1 '(__sdcc_fptr)')
 
 // Callee saves ix.
-// (Neither rule may touch `call (__sdcc_fptr)`: there is no 16-bit indirect
-// jump on the S1C88 — jp would lower to a relative jrl to the CELL's address —
-// and the indirect call must push the 3-byte frame itself after the ld nb.)
+// Neither rule may touch `call (__sdcc_fptr)`: there is no indirect jump
+// through a memory cell, and the indirect call has to push the return frame.
 replace restart {
 	call	%1
 	pop	ix
@@ -2182,15 +2177,11 @@ replace restart {
 
 
 
-// ==========================================================================
-// S1C88 instruction-legality fixups
-// ==========================================================================
+// Instruction legality.
 
-// `add hl,sp` does not exist on the S1C88 (16-bit add takes BA/HL/IX/IY/#imm,
-// not SP), but `ld {hl,ix,iy},sp` and `add {hl,ix,iy},#imm` all do. gen.c and the
-// !ldahlsp macro compute a frame/SP-relative address as `ld pair,#off; add
-// pair,sp`; rewrite that to the legal `ld pair,sp; add pair,#off` (same result:
-// off+SP == SP+off; both end on a 16-bit add, so flags are equivalent).
+// There is no `add pair, sp`, but `ld pair, sp` and `add pair, #imm` exist, so
+// an sp-relative address is computed in that order. Both forms end on a 16-bit
+// add, so the flags are the same.
 replace {
 	ld	%1, #%2
 	add	%1, sp
@@ -2200,7 +2191,7 @@ replace {
 	; peephole s1c88-sp1 add pair,sp -> ld pair,sp; add pair,#off
 } if same(%1 'hl' 'ix' 'iy')
 
-// drop the degenerate `add pair,#0` left by sp1 for a zero frame offset.
+// Remove the `add pair, #0` left by the rule above for a zero offset.
 replace {
 	add	%1, #0
 } by {
@@ -2245,12 +2236,9 @@ replace {
 	; peephole s1c88-j6 call cc -> carl cc
 } if same(%1 'C' 'NC' 'NZ' 'Z')
 
-// genCmp emits the native signed-condition branches as `jp LT`/`jp GE` (and the
-// peephole shortens them here). The S1C88 signed conditions exist ONLY as short
-// relative (jrs/cars, 8-bit ±127) — there is no long signed branch — so only the
-// in-range form is produced. An out-of-range signed branch would need an
-// invert-and-skip (jrs <inv>,.+n; jrl target); rare, left for later, and it stays
-// as the flagged `jp LT` until then.
+// The signed conditions exist only on the short relative branches (jrs/cars),
+// so only an in-range jp is shortened; any other is left for the assembler to
+// expand.
 replace {
 	jp	LT, %5
 } by {

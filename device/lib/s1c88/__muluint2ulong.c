@@ -1,5 +1,5 @@
 /*-------------------------------------------------------------------------
-   _mulsint2slong.c - routine for signed 16x16 -> 32 bit multiplication
+   __muluint2ulong.c - routine for unsigned 16x16 -> 32 bit multiplication
 
    Copyright (C) 2026, Bryon Vandiver
 
@@ -26,33 +26,34 @@
    might be covered by the GNU General Public License.
 -------------------------------------------------------------------------*/
 
-/* Modulo 2^32 the signed product equals the unsigned product of the operand
-   bit patterns, minus (b << 16) if a is negative and (a << 16) if b is
-   negative. */
+/* The product is the sum of four 8x8 -> 16 bit partial products, each a
+   single MLT instruction.  The partial products must have 16-bit type: a
+   multiplication with a 32-bit result would be compiled into a call to this
+   routine. */
 
 #include <sdcc-lib.h>
 
-extern unsigned long _uwmul16 (unsigned int a, unsigned int b) __SDCC_NONBANKED;
-
-long
-_swmul16 (int a, int b) __SDCC_NONBANKED
+unsigned long
+_uwmul16 (unsigned int a, unsigned int b) __SDCC_NONBANKED
 {
-    unsigned long u = _uwmul16 ((unsigned int)a, (unsigned int)b);
+    unsigned char ah = a >> 8, bh = b >> 8;
 
-    if (a < 0)
-        u -= (unsigned long)(unsigned int)b << 16;
-    if (b < 0)
-        u -= (unsigned long)(unsigned int)a << 16;
+    unsigned int ll = (unsigned char)a * (unsigned char)b;    /* bytes 0..1 */
+    unsigned int lh = (unsigned char)a * bh;                  /* bytes 1..2 */
+    unsigned int hl = ah * (unsigned char)b;                  /* bytes 1..2 */
+    unsigned int hh = ah * bh;                                /* bytes 2..3 */
 
-    return (long)u;
+    unsigned long mid = (unsigned long)lh + hl;               /* up to 17 bits */
+    return (unsigned long)ll + (mid << 8) + ((unsigned long)hh << 16);
 }
 
-/* Define the support routine symbol ___mulsint2slong as an alias of _swmul16. */
+/* Define the support routine symbol ___muluint2ulong as an alias of _uwmul16;
+   a C identifier cannot produce that name. */
 void
-_swmul16_alias (void) __naked
+_uwmul16_alias (void) __naked
 {
     __asm
-        .globl ___mulsint2slong
-        ___mulsint2slong = __swmul16
+        .globl ___muluint2ulong
+        ___muluint2ulong = __uwmul16
     __endasm;
 }

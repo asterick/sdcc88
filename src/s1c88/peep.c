@@ -1,5 +1,5 @@
 /*-------------------------------------------------------------------------
-  peep.c - source file for peephole optimizer helper functions
+  peep.c - peephole optimizer helper functions for the Epson S1C88
 
   Written By - Philipp Klaus Krause
   Copyright (C) 2020, Sebastian 'basxto' Riedel <sdcc@basxto.de>
@@ -61,7 +61,7 @@ extern bool s1c88_symmParm_in_calls_from_current_function;
 extern bool s1c88_regs_preserved_in_calls_from_current_function[IYH_IDX + 1];
 
 /*-----------------------------------------------------------------*/
-/* univisitLines - clear "visited" flag in all lines               */
+/* unvisitLines - clear "visited" flag in all lines               */
 /*-----------------------------------------------------------------*/
 static void
 unvisitLines (lineNode *pl)
@@ -207,8 +207,8 @@ s1c88MightReadFlagCondition(const char *cond, const char *what)
 }
 
 /* Does the instruction name the SC flag register as an operand?  `ld a, sc`,
-   `push sc` and `and/or/xor sc, #nn` READ the whole flag byte; `ld sc, a` and
-   `pop sc` reload it wholesale. */
+   `push sc` and `and/or/xor sc, #nn` read the whole flag byte; `ld sc, a` and
+   `pop sc` reload it. */
 static bool
 s1c88NamesSC(const lineNode *pl, bool as_source)
 {
@@ -305,7 +305,7 @@ s1c88MightRead(const lineNode *pl, const char *what)
         return s1c88MightBeParmInCallFromCurrentFunction(what);
     }
 
-  if(ISINST(pl->line, "ret")) // S1C88: a ;pcall-tagged ret IS a function-pointer CALL (RET-dispatch) — its arguments are read by the callee
+  if(ISINST(pl->line, "ret")) // A ret tagged ;pcall dispatches a call through a function pointer, so it reads the arguments.
     return s1c88IsReturned(what) || (strstr(pl->line, ";pcall") && s1c88MightBeParmInCallFromCurrentFunction(what)) || strcmp(what, "sp") == 0;
 
   if(ISINST(pl->line, "ld"))
@@ -316,7 +316,7 @@ s1c88MightRead(const lineNode *pl, const char *what)
         (strchr(pl->line, '#') == 0 || strchr(pl->line, '#') > strchr(pl->line, ',')) &&
         (strchr(pl->line, '_') == 0 || strchr(pl->line, '_') > strchr(pl->line, ',')))
         return(true);
-      if (!strcmp(what, "sp") && strchr(pl->line, '(')) // Assume any indirect memory access to be a stack access. This avoids optimizing out stackframe setups for local variables (bug #3173).
+      if (!strcmp(what, "sp") && strchr(pl->line, '(')) // Assume any indirect memory access to be a stack access. This avoids optimizing out stackframe setups for local variables.
         return(true);
       return(false);
     }
@@ -351,11 +351,8 @@ s1c88MightRead(const lineNode *pl, const char *what)
             return(true);
           arg += 3;
         }
-      else if(!strncmp(arg, "ba", 2) && arg[2] == ',') // S1C88 16-bit `add/adc/sub/sbc ba, rr`
+      else if(!strncmp(arg, "ba", 2) && arg[2] == ',') // add ba, rr
         {
-          // argCont stops at the comma, so without this arm `sub ba, hl` was
-          // scanned as "ba" only: HL was deemed unread and the load feeding it
-          // deleted (`x - g` compiled to a bare `sub ba, hl`).
           if(!strcmp(what, "a") || !strcmp(what, "b"))
             return(true);
           arg += 3;
@@ -394,7 +391,7 @@ s1c88MightRead(const lineNode *pl, const char *what)
             return(true);
           arg += 3;
         }
-      else if(!strncmp(arg, "ba", 2) && *(arg + 2) == ',') // S1C88 native 16-bit pair compare `cp ba, rr`
+      else if(!strncmp(arg, "ba", 2) && *(arg + 2) == ',') // cp ba, rr
         {
           if(!strcmp(what, "a") || !strcmp(what, "b"))
             return(true);
@@ -406,8 +403,7 @@ s1c88MightRead(const lineNode *pl, const char *what)
             return(true);
           arg += 3;
         }
-      // argCont stops at the comma, so the first operand must be consumed above
-      // for the SECOND operand to be scanned (e.g. `cp ba, hl` reads hl).
+      // argCont stops at the comma, so the first operand is consumed above.
       return(argCont(arg, what));
     }
 
@@ -478,18 +474,16 @@ s1c88CondJump(const lineNode *pl)
 static bool
 s1c88SurelyWritesFlag(const lineNode *pl, const char *what)
 {
-  // `ld sc, a` / `pop sc` reload the whole flag byte; `and/or/xor sc, #nn`
-  // rewrite it from its OLD value (a read-modify-write), so they surely write
-  // nothing in the dead-flag sense.
+  // `ld sc, a` and `pop sc` reload the whole flag byte; `and/or/xor sc, #nn`
+  // modify its previous value, so they do not count as a write.
   if(s1c88NamesSC(pl, false))
     return !(ISINST(pl->line, "and") || ISINST(pl->line, "or") || ISINST(pl->line, "xor"));
 
   if(ISINST(pl->line, "ld"))
     return false;
 
-  // ISA (instruction-set.md "Flags by sub-class"): ADD/ADC/SUB/SBC/CP/NEG set
-  // Z C V N; AND/OR/XOR and BIT set only Z N (C V unchanged); the rotates and
-  // shifts set C Z N and leave V.
+  // add/adc/sub/sbc/cp/neg set Z C V N; and/or/xor/bit set only Z N; the
+  // rotates and shifts set C Z N and leave V.
   if(ISINST(pl->line, "adc") ||
      ISINST(pl->line, "sbc") ||
      ISINST(pl->line, "sub") ||
@@ -514,7 +508,7 @@ s1c88SurelyWritesFlag(const lineNode *pl, const char *what)
     return (!!strcmp(what, "vf"));
 
   if(ISINST(pl->line, "cpl"))
-    return false;                     /* S1C88 cpl sets none of Z/C/V/N */
+    return false;                     /* cpl sets none of Z/C/V/N */
 
   if(ISINST(pl->line, "inc") || ISINST(pl->line, "dec"))
     {
@@ -541,7 +535,7 @@ s1c88SurelyWritesFlag(const lineNode *pl, const char *what)
           !strncmp(arg, "hl,", 3) || !strncmp(arg, "hl ,", 4) ||
           !strncmp(arg, "ba,", 3) || !strncmp(arg, "ba ,", 4))
         return true;
-      // add sp,X (or unknown): conservatively don't claim Z/S/P.
+      // add sp, X (or unknown): conservatively claim only C.
       return (!!strcmp(what, "zf") && !!strcmp(what, "nf") && !!strcmp(what, "vf"));
     }
 
@@ -559,7 +553,7 @@ s1c88SurelyWritesFlag(const lineNode *pl, const char *what)
   if(ISINST(pl->line, "mlt"))
     return (true);
 
-  if(ISINST(pl->line, "div")) /* S1C88 DIV: Z, N set per quotient; C, V written too */
+  if(ISINST(pl->line, "div")) /* div writes Z, N, C and V */
     return (true);
 
   return false; // Fail-safe: we have no idea what happens at this line, so assume it writes nothing.
@@ -663,7 +657,7 @@ s1c88SurelyReturns(const lineNode *pl)
 /*       scanning starts from pl;                                  */
 /*       pl also returns the last scanned line                     */
 /*    const char *pReg                                             */
-/*       points to a register (e.g. "ar0"). scan4op() tests for    */
+/*       points to a register (e.g. "a"). scan4op() tests for      */
 /*       read or write operations with this register               */
 /*    const char *untilOp                                          */
 /*       points to NULL or a opcode (e.g. "push").                 */
@@ -678,9 +672,6 @@ s1c88SurelyReturns(const lineNode *pl)
 /*    S4O_VISITED                                                  */
 /*       hit lineNode with "visited" flag set: scan4op() already   */
 /*       scanned this opcode.                                      */
-/*    S4O_FOUNDOPCODE                                              */
-/*       found opcode and operand, to which untilOp and pReg are   */
-/*       pointing to.                                              */
 /*    S4O_RD_OP, S4O_WR_OP                                         */
 /*       hit an opcode reading or writing from pReg                */
 /*    S4O_CONDJMP                                                  */
@@ -735,7 +726,7 @@ scan4op (lineNode **pl, const char *what, const char *untilOp,
       if (s1c88UncondJump (*pl))
         {
           lineNode *tlbl = findLabel (*pl);
-          if (!tlbl) // jp/jr could be a tail call.
+          if (!tlbl) // jp could be a tail call.
             {
               const symbol *f = findSym (SymbolTab, 0, (*pl)->line + 4);
               if (f && s1c88IsParmInCall(f->type, what))
@@ -954,10 +945,8 @@ s1c88canAssign (const char *op1, const char *op2, const char *exotic)
     }
     else if(!strcmp(op2, "ix") || !strcmp(op2, "iy"))
     {
-      /* S1C88: `ld d(ix),<reg>` is legal but `ld d(ix),#imm` is NOT (only
-         `ld (hl),#nn` takes an immediate destination) — so do not report an
-         immediate source as assignable to indexed memory. Otherwise peepholes
-         like 9/9a fold `ld a,#0; ld d(ix),a` into the illegal `ld d(ix),#0`. */
+      /* Indexed memory takes a register source only; there is no
+         `ld d (ix), #imm` (only `ld (hl), #nn` stores an immediate). */
       if (isReg(exotic))
         return TRUE;
     }
@@ -972,7 +961,7 @@ s1c88canAssign (const char *op1, const char *op2, const char *exotic)
   // 8-bit regs can be assigned to each other directly.
   if(isReg(dst) && isReg(src))
     return true;
-  // Immediates van be loaded into 8-bit registers.
+  // Immediates can be loaded into 8-bit registers.
   if(isReg(dst) && src[0] == '#')
     return true;
 
@@ -1015,7 +1004,7 @@ registerBaseName (const char *op)
   return op;
 }
 
-// canJoinRegs(reg_hi reg_lo [dst]) returns TRUE,
+/* Join the names of a high and a low byte register into dst; true if the result is a register pair. */
 bool s1c88canJoinRegs (const char **regs, char dst[20])
 {
   //check for only 2 source registers
@@ -1064,11 +1053,10 @@ bool s1c88canSplitReg (const char *reg, char dst[][16], int nDst)
   return TRUE;
 }
 
-/* Operand classes for s1c88instructionSize.  The classes name the S1C88
-   addressing modes as the codegen prints them: registers, `#imm`, the plain
+/* Operand classes for s1c88instructionSize: registers, `#imm`, the plain
    indirects `(hl)`/`(ix)`/`(iy)`, the displaced `d (ix)`/`d (iy)`/`d (sp)`,
-   `(br:ll)`, and any other parenthesised expression = a 16-bit absolute
-   `(hhll)`.  Anything else is OPC_OTHER and sized conservatively (large). */
+   `(br:ll)`, and any other parenthesised expression as a 16-bit absolute
+   `(hhll)`.  Anything else is OPC_OTHER and sized conservatively. */
 enum s1c88_opclass
 {
   OPC_NONE, OPC_R8, OPC_R16, OPC_SP, OPC_SPEC, OPC_IMM, OPC_IND,
@@ -1095,8 +1083,8 @@ s1c88_opclass (const char *op)
         return OPC_BRLL;
       return OPC_ABS;
     }
-  /* `d (ix)` — displacement first, then the register.  Only look inside THIS
-     operand: op1 is handed over with the rest of the line attached. */
+  /* `d (ix)`: displacement first, then the register.  Look inside this
+     operand only; op1 arrives with the rest of the line attached. */
   paren = strchr (op, '(');
   if (paren && strchr (op, ',') && strchr (op, ',') < paren)
     paren = NULL;
@@ -1126,9 +1114,8 @@ s1c88_opclass (const char *op)
   return OPC_OTHER;
 }
 
-/* Byte size of `ld dst, src` per instruction-set.md §4.3.3 (8-bit and 16-bit
-   transfer tables).  Unknown combinations return 4: an OVER-estimate only
-   costs a missed jrs shortening, an under-estimate silently overflows one. */
+/* Byte size of `ld dst, src`.  Unknown combinations return 4, the longest
+   encoding. */
 static int
 s1c88_ldSize (const char *op1, const char *op2)
 {
@@ -1318,11 +1305,10 @@ s1c88instructionSize (lineNode *pl)
   if(ISINST(pl->line, "cpl") || ISINST(pl->line, "neg"))
     return(c1 == OPC_BRLL ? 3 : 2);
 
-  /* S1C88 PC-relative branches.  jrs/cars are 2 bytes for the basic conditions
-     (c/nc/z/nz) and the unconditional form, but 3 bytes for the CE-prefixed
-     signed/flag conditions (lt/le/gt/ge/v/nv/p/m/f0..nf3).  jrl/carl are 3 bytes;
-     djr is 2.  Sizing these keeps labelInRange() accurate so the peephole can
-     shorten jp/jrl -> jrs across them. */
+  /* PC-relative branches.  jrs/cars are 2 bytes for the basic conditions
+     (c/nc/z/nz) and the unconditional form, 3 bytes for the CE-prefixed
+     signed/flag conditions (lt/le/gt/ge/v/nv/p/m/f0..nf3).  jrl/carl are 3
+     bytes; djr is 2. */
   if(ISINST(pl->line, "jrs") || ISINST(pl->line, "cars"))
     {
       if(op2start &&
@@ -1342,9 +1328,8 @@ s1c88instructionSize (lineNode *pl)
         return(1);	/* jp hl: F4 */
       if(!STRNCASECMP(op1start, "(ix)", 4) || !STRNCASECMP(op1start, "(iy)", 4))
         return(2);
-      /* S1C88: a signed/flag-conditional jp is the assembler's fixed
-         invert-and-skip lowering (jrs <inv>,+4 ; jrl e) = 6 bytes; a basic
-         c/nc/z/nz jp assembles as jrl cc = 3 bytes. */
+      /* The assembler lowers a signed/flag-conditional jp to
+         jrs <inv>, +4 ; jrl e (6 bytes); a basic c/nc/z/nz jp is jrl cc (3). */
       if(op2start &&
          STRNCASECMP(op1start, "c,", 2) && STRNCASECMP(op1start, "nc,", 3) &&
          STRNCASECMP(op1start, "z,", 2) && STRNCASECMP(op1start, "nz,", 3))
@@ -1359,13 +1344,9 @@ s1c88instructionSize (lineNode *pl)
   if(ISINST(pl->line, "call"))
     return(3);
 
-  /* banked pseudo-ops.  DYNAMIC size by condition class (matches sdas88):
+  /* Banked pseudo-ops, sized as the assembler expands them:
        unconditional / basic c,nc,z,nz -> ld nb,#bank ; carl/jrl[cc]      = 6
-       short-only signed/flag cc        -> jrs inv,+7 ; ld nb,#bank ; ...  = 9
-     The codegen only emits the unconditional form; the 9-byte case is for
-     hand-written `bjump/bcall <signed cc>, target`.  NOTE: these sizes MUST
-     equal what the assembler emits — a mismatch silently corrupts branch-range
-     decisions.  scripts/insn-size-check.sh guards the contract. */
+       signed/flag cc                  -> jrs inv,+7 ; ld nb,#bank ; ...  = 9 */
   if(ISINST(pl->line, "bcall") || ISINST(pl->line, "bjump"))
     {
       const char *p = pl->line;
@@ -1373,8 +1354,8 @@ s1c88instructionSize (lineNode *pl)
       while(*p == ' ' || *p == '\t') p++;           /* to operand 1  */
       if(strchr(p, ',')                              /* a cc is present, and  */
          && strncmp(p, "c,", 2) && strncmp(p, "nc,", 3)
-         && strncmp(p, "z,", 2) && strncmp(p, "nz,", 3))  /* it's not basic   */
-        return(9);                                   /* short-only -> invert+skip */
+         && strncmp(p, "z,", 2) && strncmp(p, "nz,", 3))  /* it is not basic   */
+        return(9);                                   /* invert and skip */
       return(6);
     }
 

@@ -1,5 +1,5 @@
 /*-------------------------------------------------------------------------
-  SDCCgen51.h - header file for code generation for 8051
+  gen.h - header file for code generation for the Epson S1C88
 
              Written By -  Sandeep Dutta . sandeep.dutta@usa.net (1998)
 
@@ -34,7 +34,7 @@ typedef enum
   AOP_IMMD,
   /* Is an address on the stack */
   AOP_STL,
-  /* Is in the carry register */
+  /* Is in the carry flag */
   AOP_CRY,
   /* Is pointed to by IY */
   AOP_IY,
@@ -80,10 +80,10 @@ void s1c88_emitDebuggerSymbol (const char *);
 bool s1c88IsReturned(const char *what);
 
 // Check if what is part of the ith argument (counting from 1) to a function of type ftype.
-// If what is 0, just check if hte ith argument is in registers.
+// If what is 0, just check if the ith argument is in registers.
 bool s1c88IsRegArg(struct sym_link *ftype, int i, const char *what);
 
-// Check if what is part of the any argument (counting from 1) to a function of type ftype.
+// Check if what is part of any argument to a function of type ftype.
 bool s1c88IsParmInCall(sym_link *ftype, const char *what);
 
 extern bool s1c88_assignment_optimal;

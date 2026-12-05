@@ -61,7 +61,7 @@ static OPTION _s1c88_options[] = {
 
 static struct
 {
-  // Determine if we can put parameters in registers
+  // State for assigning parameters to registers
   struct
   {
     int n;
@@ -234,12 +234,8 @@ _finaliseOptions (void)
   port->mem.default_local_map = data;
   port->mem.default_globl_map = data;
 
-  /* FORCED frame-pointer omission is not supported on the s1c88 port: the
-     allocator's own heuristic (ralloc2.cc omit_frame_ptr) already drops the
-     frame where it is profitable AND correct, but forcing omission onto
-     param-heavy functions the heuristic rejects reaches exstk codegen paths
-     that miscompile (found by the option-matrix gate, scripts/opt-test.sh).
-     Fail loudly rather than emit wrong code. */
+  /* Forced frame pointer omission is not supported; the register allocator
+     omits the frame pointer by itself where that is safe. */
   if (options.omitFramePtr)
     {
       fprintf (stderr,
@@ -256,7 +252,6 @@ _setDefaultOptions (void)
 {
   options.nopeep = 0;
   options.stackAuto = 1;
-  /* first the options part */
   options.intlong_rent = 1;
   options.float_rent = 1;
   options.noRegParams = 0;
@@ -275,7 +270,6 @@ _getRegName (const struct reg_info *reg)
     {
       return reg->name;
     }
-  /*  assert (0); */
   return "err";
 }
 
@@ -311,17 +305,10 @@ _hasNativeMulFor (iCode *ic, sym_link *left, sym_link *right)
   if (IS_BITINT (OP_SYM_TYPE (IC_RESULT(ic))) && SPEC_BITINTWIDTH (OP_SYM_TYPE (IC_RESULT(ic))) % 8)
     return false;
 
-  /* S1C88 native DIV (CE D9, MODEL1/3 — present on the Pokémon Mini core):
-     unsigned HL / A -> quotient L, remainder H. Claim an unsigned dividend
-     of up to 16 bits against an unsigned 8-bit divisor: 8 / 8 is a single
-     DIV (quotient and remainder always fit; V never set), 16 / 8 is the
-     two-DIV schoolbook chain (both partial quotients provably fit, since
-     the running remainder is < the divisor <= 255). A zero divisor raises
-     the hardware zero-division exception (C UB). Signed divisions and
-     16-bit divisors stay support calls. (Note: u16 / u8var promotes the
-     divisor to unsigned int in C, so the variable-divisor 16 / 8 case
-     only claims when the middle end narrows it back — in practice the
-     16-bit dividend claims are literal divisors, e.g. /10.) */
+  /* DIV divides unsigned HL by A, leaving the quotient in L and the
+     remainder in H. An unsigned dividend of up to 16 bits with an unsigned
+     8-bit divisor is handled inline: 8 / 8 by one DIV, 16 / 8 by two chained
+     DIVs. A zero divisor raises the zero-division exception. */
   if (ic->op == '/' || ic->op == '%')
     {
       if (!IS_INTEGRAL (left) || getSize (left) > 2)
@@ -336,11 +323,9 @@ _hasNativeMulFor (iCode *ic, sym_link *left, sym_link *right)
               return (val > 0 && val <= 255);
             }
         }
-      /* signed 8 / 8: branchless negate-fixup around the unsigned DIV
-         (sep mask abs + mask-applied result; ~17-26 bytes inline), so
-         keep the __divschar/__modschar support calls when optimizing
-         for code size. Negative literal divisors are rare and stay
-         support calls too. */
+      /* Signed 8 / 8 is an unsigned DIV with sign fixups, which is larger
+         than a support call, so it is inline only when not optimizing for
+         code size. */
       else if (!optimize.codeSize && IS_CHAR (left))
         {
           if (IS_LITERAL (right))
@@ -450,8 +435,8 @@ PORT s1c88_port =
     ".asm"
   },
   {                             /* Linker */
-    _s1c88LinkCmd,                //NULL,
-    NULL,                       //LINKCMD,
+    _s1c88LinkCmd,
+    NULL,
     NULL,
     ".rel",
     1,                          /* needLinkerScript */
@@ -472,13 +457,8 @@ PORT s1c88_port =
     s1c88canSplitReg,
   },
   /* Sizes: char, short, int, long, long long, near ptr, far ptr, gptr, func ptr, banked func ptr, bit, float, BitInt (in bits) */
-  /* far ptr = 3: 24-bit linear data address (EP page : 16-bit offset) — S1C88 data paging is linear
-     (physical = EP*65536 + HL), so byte 2 is simply (addr >> 16) and SDCCglue's stock 3-byte
-     initializer emission is natively correct. gptr stays 2 (== near; no runtime-tagged pointers).
-     func ptr = 3: a banked code pointer (lo, hi, bank) — code symbols link as (bank<<16)|logic,
-     so &f's third byte (sym>>16) IS the bank (the #9 XL3 reloc machinery); the PCALL dispatch is
-     `ld nb,<bank>` + `call (__sdcc_fptr)` (the call's CB<-NB latch switches the bank, the 3-byte
-     max-mode frame restores it on return). */
+  /* A far pointer is a 24-bit linear data address (EP page : 16-bit offset).
+     A function pointer is a 16-bit address followed by the code bank. */
   { 1, 2, 2, 4, 8, 2, 3, 2, 3, 3, 1, 4, 64 },
   /* tags for generic pointers */
   { 0x00, 0x40, 0x60, 0x80 },   /* far, near, xstack, code */
@@ -489,7 +469,7 @@ PORT s1c88_port =
     "DATA",
     NULL,                       /* idata */
     NULL,                       /* pdata */
-    "FAR",                      /* xdata = the __far data space (EP-paged, beyond the 64K near window) */
+    "FAR",                      /* xdata: the __far data space, paged by EP */
     NULL,                       /* bit */
     "RSEG (ABS)",
     "GSINIT",                   /* static initialization */
@@ -517,11 +497,7 @@ PORT s1c88_port =
   { -1, 0, 0, 5, 0, 3, 0 },
   { 
     -1,                         /* shifts never use support routines */
-    true,                       /* has_mulint2long: int*int->long uses the dedicated 16x16->32
-                                   widening routines __mulsint2slong / __muluint2ulong instead of
-                                   sign/zero-extending both operands to 32 bits and calling the full
-                                   32x32 __mullong. The routines are repo-owned C built on the native
-                                   8x8 MLT (device/lib/s1c88/_mul{u,s}int2*long.c). */
+    true,                       /* use support routines for int x int -> long multiplication */
     false,                      /* do not use support routine for unsigned long x unsigned char -> unsigned long long multiplication */
   },
   { s1c88_emitDebuggerSymbol },
@@ -530,8 +506,8 @@ PORT s1c88_port =
     3,                          /* sizeofElement */
     {6, 7, 8},                  /* sizeofMatchJump[] - Assumes operand allocated to registers */
     {6, 9, 15},                 /* sizeofRangeCompare[] - Assumes operand allocated to registers*/
-    1,                          /* sizeofSubtract - Assumes use of a singel inc or dec */
-    9,                          /* sizeofDispatch - Assumes operand allocated to register e or c*/
+    1,                          /* sizeofSubtract - Assumes use of a single inc or dec */
+    9,                          /* sizeofDispatch - Assumes operand allocated to a register */
   },
   "_",
   _s1c88_init,
@@ -571,7 +547,7 @@ PORT s1c88_port =
   GPOINTER,                     /* treat unqualified pointers as "generic" pointers */
   1,                            /* reset labelKey to 1 */
   1,                            /* globals & local statics allowed */
-  4,                            /* num_regs: S1C88 byte GPRs A,B,L,H (tree-decomposition allocator in SDCCralloc.hpp) */
+  4,                            /* Number of registers handled in the tree-decomposition-based register allocator in SDCCralloc.hpp */
   PORT_MAGIC
 };
 
