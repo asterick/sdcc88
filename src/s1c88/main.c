@@ -86,14 +86,12 @@ extern PORT s1c88_port;
 
 #include "mappings.i"
 
-static builtins _s1c88_builtins[] = {
-  {"__builtin_memcpy", "vg*", 3, {"vg*", "Cvg*", "Ui"}},
-  {"__builtin_strcpy", "cg*", 2, {"cg*", "Ccg*"}},
-  {"__builtin_strncpy", "cg*", 3, {"cg*", "Ccg*", "Ui"}},
-  {"__builtin_strchr", "cg*", 2, {"Ccg*", "i"}},
-  {"__builtin_memset", "vg*", 3, {"vg*", "i", "Ui"}},
-  {NULL, NULL, 0, {NULL}}
-};
+static const char s1c88_builtins[] =
+  "extern void *__builtin_memcpy (void *restrict dest, const void *restrict src, unsigned int n) __builtin__;\n"
+  "extern char *__builtin_strcpy (char dest[restrict static 1], const char src[restrict static 1]) __builtin__;\n"
+  "extern char *__builtin_strncpy (char *restrict dest, const char *restrict src, unsigned int n) __builtin__;\n"
+  "extern char *__builtin_strchr (const char s[static 1], int c) __builtin__;\n"
+  "extern void *__builtin_memset (void *s, int c, unsigned int n) __builtin__;\n";
 
 extern reg_info s1c88_regs[];
 extern void s1c88_init_asmops (void);
@@ -470,6 +468,7 @@ PORT s1c88_port =
     NULL,                       /* idata */
     NULL,                       /* pdata */
     "FAR",                      /* xdata: the __far data space, paged by EP */
+    NULL,                       /* xconst */
     NULL,                       /* bit */
     "RSEG (ABS)",
     "GSINIT",                   /* static initialization */
@@ -543,8 +542,10 @@ PORT s1c88_port =
   0,                            /* leave == */
   FALSE,                        /* Array initializer support. */
   0,                            /* no CSE cost estimation yet */
-  _s1c88_builtins,                /* builtin functions */
+  s1c88_builtins,               /* builtin functions */
   GPOINTER,                     /* treat unqualified pointers as "generic" pointers */
+  false,                        /* __far is not a subspace of generic */
+  true,                         /* generic is a subspace of __far */
   1,                            /* reset labelKey to 1 */
   1,                            /* globals & local statics allowed */
   4,                            /* Number of registers handled in the tree-decomposition-based register allocator in SDCCralloc.hpp */

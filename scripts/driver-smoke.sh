@@ -10,7 +10,7 @@
 #          scripts/build-sdld.sh, scripts/build-runtime.sh (crt0.rel + s1c88.lib).
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDCC="${REPO}/build/sdcc-4.5.0"
+SDCC="${REPO}/build/sdcc"
 [ -x "${SDCC}/bin/romgen" ] || "${REPO}/scripts/build-romgen.sh" >/dev/null
 SDCCBIN="${SDCC}/src/sdcc"
 RUNNER="${REPO}/build/emu/runner"

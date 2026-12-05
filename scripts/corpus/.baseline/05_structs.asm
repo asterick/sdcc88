@@ -1,5 +1,6 @@
 ;--------------------------------------------------------
 ; File Created by SDCC : free open source ISO C Compiler
+; Version 4.6.5 #0 (Linux)
 ;--------------------------------------------------------
 	
 	.optsdcc -ms1c88
@@ -151,6 +152,10 @@ _makep::
 ; Function dupp
 ; ---------------------------------
 _dupp::
+	ld	a, (hl)
+	inc	hl
+	ld	h, (hl)
+	ld	l, a
 	push	hl
 	ld	hl, sp
 	add	hl, #5

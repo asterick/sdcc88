@@ -11,7 +11,7 @@
 # return value is handed to the BIOS shutdown vector and read off BA — the verdict.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDCC="${REPO}/build/sdcc-4.5.0"
+SDCC="${REPO}/build/sdcc"
 [ -x "${SDCC}/bin/romgen" ] || "${REPO}/scripts/build-romgen.sh" >/dev/null
 SDCCBIN="${SDCC}/src/sdcc"; SDAS="${SDCC}/bin/sdas88"; SDLD="${SDCC}/bin/sdld88"
 EMU="${REPO}/tests/emu"; RUNNER="${REPO}/build/emu/runner"
@@ -39,7 +39,7 @@ cc -std=gnu17 -E -P -x c "${OUT}/t.c" > "${OUT}/t.i"
 # link: header is a fixed ABS area @ 0x2100; _CODE goes after it @ 0x21D0; RAM @ 0x1000.
 # (SP is set by the BIOS / the runner's mini-BIOS on reset; crt0 doesn't touch it.)
 LIBDIR="${SDCC}/share/sdcc/lib/s1c88"
-"$SDLD" -nwxi -b _CODE=0x21D0 -b _DATA=0x1000 -k "$LIBDIR" -l s1c88 \
+"$SDLD" -nwxi -a _CODE=0x21D0 -a _DATA=0x1000 -k "$LIBDIR" -l s1c88 \
     "${OUT}/t.ihx" "${OUT}/crt0.rel" "${OUT}/t.rel" > "${OUT}/err" 2>&1 || {
   echo "!! LINK FAILED"; grep -E "Undefined|ASlink" "${OUT}/err" | sort -u | sed 's/^/    /'; exit 1; }
 

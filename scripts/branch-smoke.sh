@@ -15,8 +15,8 @@
 # are spelled out next to the EXPECT string below.
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDAS="${REPO}/build/sdcc-4.5.0/bin/sdas88"
-SDLD="${REPO}/build/sdcc-4.5.0/bin/sdld88"
+SDAS="${REPO}/build/sdcc/bin/sdas88"
+SDLD="${REPO}/build/sdcc/bin/sdld88"
 [ -x "$SDAS" ] || { echo "!! sdas88 not built — run scripts/build-sdas.sh as88" >&2; exit 2; }
 [ -x "$SDLD" ] || { echo "!! sdld88 not built — run scripts/build-sdld.sh" >&2; exit 2; }
 
@@ -44,7 +44,7 @@ EOF
 # — the assembler listing would show only the un-resolved addend).  So LINK at a
 # fixed org and read the FINAL code bytes; the convention is locked on the bytes
 # that actually reach the ROM.
-"$SDLD" -nwxi -b _CODE=0x0000 "$tmp/br.ihx" "$tmp/br.rel" || { echo "FAIL: link"; exit 1; }
+"$SDLD" -nwxi -a _CODE=0x0000 "$tmp/br.ihx" "$tmp/br.rel" || { echo "FAIL: link"; exit 1; }
 
 # Concatenate the data bytes of every type-00 ihx record, in file order (the
 # single _CODE block at org 0).

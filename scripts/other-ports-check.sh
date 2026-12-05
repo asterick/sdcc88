@@ -5,15 +5,15 @@
 # SDCC and by the patched one; then assembled and linked by both toolchains.
 # Every asm, object and linked image must be identical.
 #
-#   PRISTINE=/path/to/built/pristine/sdcc-<ver> scripts/other-ports-check.sh
+#   PRISTINE_BUILD=/path/to/built/pristine/sdcc scripts/other-ports-check.sh
 #
-# PRISTINE is an upstream tree configured like build.sh configures ours, with
+# PRISTINE_BUILD is an upstream tree configured like build.sh configures ours, with
 # `make -C src`, the sdas/as* backends and `make -C sdas/linksrc all` built.
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 . "${REPO}/scripts/port-tree.sh"
-PRISTINE="${PRISTINE:-${REPO}/build/pristine/sdcc-${SDCC_VER}}"
-[ -x "${PRISTINE}/src/sdcc" ] || { echo "!! no pristine build at ${PRISTINE}" >&2; exit 2; }
+PRISTINE_BUILD="${PRISTINE_BUILD:-${REPO}/build/sdcc-pristine-build}"
+[ -x "${PRISTINE_BUILD}/src/sdcc" ] || { echo "!! no pristine build at ${PRISTINE_BUILD}" >&2; exit 2; }
 
 PORTS="${PORTS:-mcs51 ds390 ds400 z80 z180 r2k r2ka r3ka sm83 tlcs90 ez80_z80 z80n r800 hc08 s08 stm8 pdk13 pdk14 pdk15 mos6502 mos65c02 f8 pic14 pic16}"
 # port : assembler dir : linker (only where both exist in the trees)
@@ -26,7 +26,7 @@ done
 make -C "${SDCC}/sdas/linksrc" all >/dev/null 2>&1
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-SRCS="$(ls "${PRISTINE}"/device/lib/*.c "${REPO}"/scripts/corpus/*.c)"
+SRCS="$(ls "${PRISTINE_BUILD}"/device/lib/*.c "${REPO}"/scripts/corpus/*.c)"
 strip_ver() { grep -v '^; Version \|^; File Created' "$1"; }
 # identical files, or neither tool produced one
 same() { if [ -e "$1" ] || [ -e "$2" ]; then cmp -s "$1" "$2"; fi; }
@@ -38,11 +38,11 @@ for port in $PORTS; do
   for src in $SRCS; do
     b="$(basename "$src" .c)"
     # preprocess once (patched driver + pristine headers), compile with both
-    if ! PATH="${SDCC}/bin:${PATH}" "${SDCC}/src/sdcc" -m"$port" $extra -I"${PRISTINE}/device/include" \
-           -I"${PRISTINE}/device/include/${port}" -E "$src" > "$tmp/$b.i" 2>/dev/null; then
+    if ! PATH="${SDCC}/bin:${PATH}" "${SDCC}/src/sdcc" -m"$port" $extra -I"${PRISTINE_BUILD}/device/include" \
+           -I"${PRISTINE_BUILD}/device/include/${port}" -E "$src" > "$tmp/$b.i" 2>/dev/null; then
       skipped=$((skipped+1)); continue
     fi
-    "${PRISTINE}/src/sdcc" -m"$port" $extra --c1mode -o "$tmp/m.asm" < "$tmp/$b.i" > "$tmp/a.log" 2>&1; ra=$?
+    "${PRISTINE_BUILD}/src/sdcc" -m"$port" $extra --c1mode -o "$tmp/m.asm" < "$tmp/$b.i" > "$tmp/a.log" 2>&1; ra=$?
     mv "$tmp/m.asm" "$tmp/a.asm" 2>/dev/null
     "${SDCC}/src/sdcc"     -m"$port" $extra --c1mode -o "$tmp/m.asm" < "$tmp/$b.i" > "$tmp/b.log" 2>&1; rb=$?
     mv "$tmp/m.asm" "$tmp/b.asm" 2>/dev/null
@@ -56,11 +56,11 @@ for port in $PORTS; do
         as="sd$(echo "$t" | cut -d: -f2)"; ld="$(echo "$t" | cut -d: -f3)"
         cp "$tmp/a.asm" "$tmp/m.asm"
         rm -f "$tmp"/m.rel "$tmp"/p?.rel
-        ( cd "$tmp" && "${PRISTINE}/bin/$as" -plosgff m.asm >/dev/null 2>&1; mv m.rel pa.rel 2>/dev/null
+        ( cd "$tmp" && "${PRISTINE_BUILD}/bin/$as" -plosgff m.asm >/dev/null 2>&1; mv m.rel pa.rel 2>/dev/null
           "${SDCC}/bin/$as" -plosgff m.asm >/dev/null 2>&1; mv m.rel pb.rel 2>/dev/null )
         if ! same "$tmp/pa.rel" "$tmp/pb.rel"; then bad=$((bad+1)); echo "   DIFF $port $b (assembler)"; continue; fi
         ( cd "$tmp" && cp pa.rel m.rel
-          "${PRISTINE}/bin/$ld" -n -i -m la m.rel >/dev/null 2>&1
+          "${PRISTINE_BUILD}/bin/$ld" -n -i -m la m.rel >/dev/null 2>&1
           "${SDCC}/bin/$ld"     -n -i -m lb m.rel >/dev/null 2>&1 )
         [ -e "$tmp/pa.rel" ] || continue
         if ! same "$tmp/la.ihx" "$tmp/lb.ihx" || ! same "$tmp/la.map" "$tmp/lb.map"; then

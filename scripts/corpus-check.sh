@@ -19,7 +19,7 @@
 #   TAP=1 scripts/corpus-check.sh      # emit TAP body lines (for scripts/run-tests.sh)
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDCC="${REPO}/build/sdcc-4.5.0"
+SDCC="${REPO}/build/sdcc"
 SDCCBIN="${SDCC}/src/sdcc"
 CORPUS="${REPO}/scripts/corpus"
 BASE="${CORPUS}/.baseline"

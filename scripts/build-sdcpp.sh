@@ -17,7 +17,7 @@
 #   scripts/build-sdcpp.sh         # build if missing (fast no-op once built)
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDCC="${REPO}/build/sdcc-4.5.0"
+SDCC="${REPO}/build/sdcc"
 
 [ -f "${SDCC}/config.status" ] || { echo "!! tree not configured — run ./build.sh first" >&2; exit 1; }
 

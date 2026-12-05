@@ -24,7 +24,7 @@
 # A case ending `:local` references `_x` (same-area); otherwise `_ext` (external).
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDAS="${REPO}/build/sdcc-4.5.0/bin/sdas88"
+SDAS="${REPO}/build/sdcc/bin/sdas88"
 [ -x "$SDAS" ] || { echo "!! sdas88 not built — run scripts/build-sdas.sh as88" >&2; exit 2; }
 
 OUT="$(mktemp -d)"; trap 'rm -rf "$OUT"' EXIT
@@ -93,7 +93,7 @@ done
 #   model > actual  -> listed as OVER (safe: only a missed shortening).
 # Label-relative branches are skipped here (phase 1 pins their worst case).
 # ---------------------------------------------------------------------------
-SDCCBIN="${REPO}/build/sdcc-4.5.0/src/sdcc"
+SDCCBIN="${REPO}/build/sdcc/src/sdcc"
 if [ -x "$SDCCBIN" ]; then
   : > "${OUT}/dump"
   for src in "${REPO}"/scripts/corpus/*.c "${REPO}"/tests/emu/cases/*.c; do

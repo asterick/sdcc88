@@ -1,5 +1,6 @@
 ;--------------------------------------------------------
 ; File Created by SDCC : free open source ISO C Compiler
+; Version 4.6.5 #0 (Linux)
 ;--------------------------------------------------------
 	
 	.optsdcc -ms1c88
@@ -276,11 +277,11 @@ _find::
 	ld	a, -2 (ix)
 	inc	a
 	ld	-2 (ix), a
-	jrs	NZ, 00132$
+	jrs	NZ, 00135$
 	ld	a, -1 (ix)
 	inc	a
 	ld	-1 (ix), a
-00132$:
+00135$:
 	ld	a, -2 (ix)
 	ld	-10 (ix), a
 	ld	a, -1 (ix)

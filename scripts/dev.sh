@@ -15,7 +15,7 @@
 
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDCC="${REPO}/build/sdcc-4.5.0"
+SDCC="${REPO}/build/sdcc"
 SDCCBIN="${SDCC}/src/sdcc"
 
 if [ ! -f "${SDCC}/config.status" ]; then

@@ -11,7 +11,7 @@
 #   scripts/build-romgen.sh
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDCC="${REPO}/build/sdcc-4.5.0"
+SDCC="${REPO}/build/sdcc"
 
 mkdir -p "${SDCC}/bin"
 CC="${CC:-cc}"

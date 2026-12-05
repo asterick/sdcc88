@@ -24,8 +24,8 @@ CXXFLAGS := -std=c++17 -O2 -Wall -I$(CORE)/include -I$(BUILD)
 # address and embedded into the runner as a byte array (bios_rom.h, generated in
 # $(BUILD)). It establishes the documented reset state + the 0x0048 shutdown
 # vector so the runner pokes no CPU registers and every cart boots like hardware.
-SDAS     := $(abspath $(CURDIR)/../../build/sdcc-4.5.0/bin/sdas88)
-SDLD     := $(abspath $(CURDIR)/../../build/sdcc-4.5.0/bin/sdld88)
+SDAS     := $(abspath $(CURDIR)/../../build/sdcc/bin/sdas88)
+SDLD     := $(abspath $(CURDIR)/../../build/sdcc/bin/sdld88)
 BIOS_LOAD := 0x0050
 BIOS_ROM := $(BUILD)/bios_rom.h
 
@@ -37,7 +37,7 @@ $(BUILD):
 # assemble + link the BIOS, then turn the Intel-hex into a C byte array.
 $(BIOS_ROM): bios.s | $(BUILD)
 	$(SDAS) -o $(BUILD)/bios.rel bios.s
-	$(SDLD) -nwxi -m -b _BIOS=$(BIOS_LOAD) $(BUILD)/bios.ihx $(BUILD)/bios.rel
+	$(SDLD) -nwxi -m -a _BIOS=$(BIOS_LOAD) $(BUILD)/bios.ihx $(BUILD)/bios.rel
 	$(AWK) '$$2=="__shutdown"{printf "static const unsigned BIOS_SHUTDOWN = 0x%s;\n", $$1}' $(BUILD)/bios.map > $@
 	$(AWK) 'BEGIN{lo=-1;hi=0} /^:/{ \
 	      ll=strtonum("0x" substr($$0,2,2)); a=strtonum("0x" substr($$0,4,4)); \

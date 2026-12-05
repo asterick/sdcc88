@@ -17,7 +17,7 @@
 #   TAP=1 scripts/emu-test.sh       # emit TAP body lines (for scripts/run-tests.sh)
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDCC="${REPO}/build/sdcc-4.5.0"
+SDCC="${REPO}/build/sdcc"
 [ -x "${SDCC}/bin/romgen" ] || "${REPO}/scripts/build-romgen.sh" >/dev/null
 SDCCBIN="${SDCC}/src/sdcc"
 SDAS="${SDCC}/bin/sdas88"
@@ -115,7 +115,7 @@ for src in "${EMU}"/cases/*.c; do
   # address the data bus sees. Only far cases pay it (others link byte-identically).
   FAR_LINK=""; FAR_ROMGEN=""
   if grep -q '__far' "$src"; then
-    FAR_LINK="-b _FAR=0x10000"; FAR_ROMGEN="--far=0x10000-0x1ffff"
+    FAR_LINK="-a _FAR=0x10000"; FAR_ROMGEN="--far=0x10000-0x1ffff"
   fi
   # bank-1 code lane: a case that opens with `#pragma codeseg BANK1` puts its
   # whole module in area _BANK1, linked at 0x18000 (bank 1, logical 0x8000; romgen
@@ -123,14 +123,14 @@ for src in "${EMU}"/cases/*.c; do
   # This is the only configuration where a function pointer's BANK byte matters
   # (bank 0 is where every other case lives, so a zero bank byte passes there).
   if grep -q 'codeseg BANK1' "$src"; then
-    FAR_LINK="${FAR_LINK} -b _BANK1=0x18000"
+    FAR_LINK="${FAR_LINK} -a _BANK1=0x18000"
   fi
 
   # link as a PM cart (crt0 first): the header is a fixed ABS area @ 0x2100, _CODE
   # follows @ 0x21D0, RAM @ 0x1000. s1c88.lib resolves the crt0 header's default IRQ
   # vectors (_irq_v1..26) for cases that don't define their own. RT_RELS keep the
   # self-hosted div/mod/mul (already-defined, so the lib copies aren't pulled).
-  if ! "$SDLD" -nwxi -b _CODE=0x21D0 -b _DATA=0x1000 ${FAR_LINK} -k "$LIBDIR" -l s1c88 \
+  if ! "$SDLD" -nwxi -a _CODE=0x21D0 -a _DATA=0x1000 ${FAR_LINK} -k "$LIBDIR" -l s1c88 \
         "${OUT}/${b}.ihx" "${OUT}/crt0.rel" "${OUT}/${b}.rel" ${RT_RELS} > "${OUT}/err" 2>&1 \
      || grep -qE "Undefined Global|relocation error|Range Exceeded|Overflow" "${OUT}/err"; then
     grep -E "Undefined Global|ASlink" "${OUT}/err" | sort -u > "${OUT}/diag"

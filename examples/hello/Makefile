@@ -7,11 +7,11 @@
 #   make clean
 #
 # Point SDK at the toolchain. The default detects both homes of this Makefile:
-# inside the repo (in-tree build under build/sdcc-4.5.0) and inside an unpacked
+# inside the repo (in-tree build under build/sdcc) and inside an unpacked
 # SDK tarball (examples/hello two levels under the SDK root). Or override:
 #   make SDK=/opt/sdcc88-sdk
 
-SDK    ?= $(abspath $(if $(wildcard ../../bin/sdas88),../..,../../build/sdcc-4.5.0))
+SDK    ?= $(abspath $(if $(wildcard ../../bin/sdas88),../..,../../build/sdcc))
 SDCC    = $(SDK)/bin/sdcc
 ROMGEN  = $(SDK)/bin/romgen
 RUNNER  = $(abspath ../../build/emu/runner)

@@ -13,8 +13,8 @@
 # the `ld nb` in front of the branch is replaced by NOPs in place.
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDAS="${REPO}/build/sdcc-4.5.0/bin/sdas88"
-SDLD="${REPO}/build/sdcc-4.5.0/bin/sdld88"
+SDAS="${REPO}/build/sdcc/bin/sdas88"
+SDLD="${REPO}/build/sdcc/bin/sdld88"
 [ -x "$SDAS" ] || { echo "!! sdas88 not built — run scripts/build-sdas.sh as88" >&2; exit 2; }
 [ -x "$SDLD" ] || { echo "!! sdld88 not built — run scripts/build-sdld.sh" >&2; exit 2; }
 
@@ -63,7 +63,7 @@ b1_other::
 	ret
 EOF
 "$SDAS" -o "$tmp/m1.rel" "$tmp/m1.asm" && "$SDAS" -o "$tmp/m2.rel" "$tmp/m2.asm" || { echo "FAIL: assemble"; exit 1; }
-"$SDLD" -nwxi -m -b _CODE=0x21D0 -b _CODE_1=0x18000 -b _FAR=0x18800 "$tmp/r.ihx" "$tmp/m1.rel" "$tmp/m2.rel" >/dev/null 2>&1 \
+"$SDLD" -nwxi -m -a _CODE=0x21D0 -a _CODE_1=0x18000 -a _FAR=0x18800 "$tmp/r.ihx" "$tmp/m1.rel" "$tmp/m2.rel" >/dev/null 2>&1 \
 	|| { echo "FAIL: link"; exit 1; }
 
 far="$(symaddr "$tmp/r.map" _ftbl)"
@@ -104,10 +104,10 @@ g::
 EOF
 printf '\t.area _CODE\no::\n\tret\n' > "$tmp/c2b.asm"
 "$SDAS" -o "$tmp/c2a.rel" "$tmp/c2a.asm" && "$SDAS" -o "$tmp/c2b.rel" "$tmp/c2b.asm" || { echo "FAIL: assemble"; exit 1; }
-"$SDLD" -nwxi -m -b _CODE=0x21D0 -b _CODE2=0x2300 "$tmp/c2.ihx" "$tmp/c2a.rel" "$tmp/c2b.rel" >/dev/null 2>&1 || { echo "FAIL: link"; exit 1; }
+"$SDLD" -nwxi -m -a _CODE=0x21D0 -a _CODE2=0x2300 "$tmp/c2.ihx" "$tmp/c2a.rel" "$tmp/c2b.rel" >/dev/null 2>&1 || { echo "FAIL: link"; exit 1; }
 g_addr="$(symaddr "$tmp/c2.map" g)"
-[ "$g_addr" = "002300" ] && ok "explicit -b _CODE2=0x2300 honoured" \
-	|| bad "explicit -b _CODE2 base moved to $g_addr"
+[ "$g_addr" = "002300" ] && ok "explicit -a _CODE2=0x2300 honoured" \
+	|| bad "explicit -a _CODE2 base moved to $g_addr"
 
 # ---------------------------------------------------------------------------
 # 3. Vector slots at every offset around the T-record boundary. Each slot must
@@ -117,7 +117,7 @@ reordered=0; inplace=0
 for n in 5 6 7 8 9 10 11 12 13; do
 	printf '\t.globl t1\n\t.area _VEC (ABS)\n\t.org 0x2102\n\t.rept %d\n\tnop\n\t.endm\n\tbjump t1\n\tnop\n\tnop\n\t.area _CODE\nt1:: ret\n' "$n" > "$tmp/v$n.asm"
 	"$SDAS" -o "$tmp/v$n.rel" "$tmp/v$n.asm" || { bad "assemble v$n"; continue; }
-	"$SDLD" -nwxi -b _CODE=0x2200 "$tmp/v$n.ihx" "$tmp/v$n.rel" >/dev/null 2>&1 || { bad "link v$n"; continue; }
+	"$SDLD" -nwxi -a _CODE=0x2200 "$tmp/v$n.ihx" "$tmp/v$n.rel" >/dev/null 2>&1 || { bad "link v$n"; continue; }
 	# the image bytes from 0x2102 on, across however many records carry them
 	bytes="$(gawk '/^:/ { ll=strtonum("0x" substr($0,2,2)); a=strtonum("0x" substr($0,4,4));
 	                     if (substr($0,8,2)=="00" && a>=0x2102 && a<0x2200) printf "%s", toupper(substr($0,10,ll*2)) }' "$tmp/v$n.ihx")"

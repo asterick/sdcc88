@@ -31,7 +31,7 @@ romgen hello.ihx hello.min                          # Intel-HEX -> flat .min ROM
 
 ## Using a different SDK location
 
-The Makefile defaults `SDK` to the in-tree build (`../../build/sdcc-4.5.0`). Point it
+The Makefile defaults `SDK` to the in-tree build (`../../build/sdcc`). Point it
 elsewhere for an installed SDK:
 
 ```bash

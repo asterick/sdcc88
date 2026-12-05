@@ -1,5 +1,6 @@
 ;--------------------------------------------------------
 ; File Created by SDCC : free open source ISO C Compiler
+; Version 4.6.5 #0 (Linux)
 ;--------------------------------------------------------
 	
 	.optsdcc -ms1c88
@@ -225,11 +226,12 @@ _hilo::
 	ld	l, a
 	ld	a, b
 	add	a, -2 (ix)
-	ld	h, a
+	ld	b, a
 	ld	a, l
 	adc	a, -1 (ix)
-	ld	b, a
-	ld	a, h
+	ld	l, a
+	ld	a, b
+	ld	b, l
 	ld	sp, ix
 	pop	ix
 	ret

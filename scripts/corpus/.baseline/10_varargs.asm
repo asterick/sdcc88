@@ -1,5 +1,6 @@
 ;--------------------------------------------------------
 ; File Created by SDCC : free open source ISO C Compiler
+; Version 4.6.5 #0 (Linux)
 ;--------------------------------------------------------
 	
 	.optsdcc -ms1c88
@@ -71,7 +72,7 @@ _sum_va::
 	ld	6 (ix), a
 	ld	a, l
 	or	a, b
-	jrs	Z, 00108$
+	jrs	Z, 00110$
 	ld	hl, 0 (sp)
 	ld	b, (hl)
 	inc	hl
@@ -90,7 +91,7 @@ _sum_va::
 	inc	a
 	ld	-5 (ix), a
 	jrs	00101$
-00108$:
+00110$:
 	ld	a, -2 (ix)
 	ld	5 (ix), a
 	ld	a, -1 (ix)

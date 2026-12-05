@@ -1,5 +1,6 @@
 ;--------------------------------------------------------
 ; File Created by SDCC : free open source ISO C Compiler
+; Version 4.6.5 #0 (Linux)
 ;--------------------------------------------------------
 	
 	.optsdcc -ms1c88
@@ -55,7 +56,7 @@ _dense::
 	jrs	C, 00109$
 	ld	a, -2 (ix)
 	ld	b, #0x00
-	ld	hl, #00126$
+	ld	hl, #00128$
 	add	hl, ba
 	add	hl, ba
 	ld	a, (hl)
@@ -63,7 +64,7 @@ _dense::
 	ld	h, (hl)
 	ld	l, a
 	jp	hl
-00126$:
+00128$:
 	.dw	00101$
 	.dw	00102$
 	.dw	00103$
@@ -112,7 +113,7 @@ _dense_c::
 	jrs	C, 00107$
 	ld	a, b
 	ld	b, #0x00
-	ld	hl, #00117$
+	ld	hl, #00118$
 	add	hl, ba
 	add	hl, ba
 	ld	a, (hl)
@@ -120,7 +121,7 @@ _dense_c::
 	ld	h, (hl)
 	ld	l, a
 	jp	hl
-00117$:
+00118$:
 	.dw	00101$
 	.dw	00102$
 	.dw	00103$
@@ -159,9 +160,8 @@ _keep_across::
 	ld	2 (sp), ba
 	ld	0 (sp), hl
 	ld	hl, #0x0000
-	ld	a, -2 (ix)
-	or	a, a
-	or	a, -1 (ix)
+	ld	a, -1 (ix)
+	or	a, -2 (ix)
 	jrs	Z, 00101$
 	ld	a, -2 (ix)
 	dec	a

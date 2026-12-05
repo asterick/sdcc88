@@ -9,8 +9,8 @@
 # Exits 0 iff the link succeeds and both resolved bytes match the expected layout.
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDAS="${REPO}/build/sdcc-4.5.0/bin/sdas88"
-SDLD="${REPO}/build/sdcc-4.5.0/bin/sdld88"
+SDAS="${REPO}/build/sdcc/bin/sdas88"
+SDLD="${REPO}/build/sdcc/bin/sdld88"
 [ -x "$SDAS" ] || { echo "!! sdas88 not built — run scripts/build-sdas.sh as88" >&2; exit 2; }
 [ -x "$SDLD" ] || { echo "!! sdld88 not built — run scripts/build-sdld.sh"      >&2; exit 2; }
 
@@ -37,7 +37,7 @@ EOF
 #                    than the z80 next-instruction base (Epson §4.3.3 / PokeMini
 #                    JMPS): 0x2300-(0x2104+1)=0x01FB) -> F2 FB 01
 "$SDAS" -o "$tmp/sm.rel" "$tmp/sm.asm" >/dev/null 2>&1 || { echo "FAIL: assemble"; exit 1; }
-err="$("$SDLD" -nwxi -b _CODE=0x2100 -b _CODE2=0x2300 -b _DATA=0x1000 "$tmp/sm.ihx" "$tmp/sm.rel" 2>&1)"
+err="$("$SDLD" -nwxi -a _CODE=0x2100 -a _CODE2=0x2300 -a _DATA=0x1000 "$tmp/sm.ihx" "$tmp/sm.rel" 2>&1)"
 [ $? -eq 0 ] || { echo "FAIL: link: $err"; exit 1; }
 
 code="$(grep -E '^:..2100' "$tmp/sm.ihx" | tr -d '\r')"

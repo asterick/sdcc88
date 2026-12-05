@@ -110,7 +110,7 @@ in the output pass, displacements across removed bytes come out right without fu
 
 Bank 0 code goes in `_CODE`/`_HOME` as usual. Code for bank *N* goes in an area based at
 `(N << 16) | 0x8000`: for example `#pragma codeseg BANK1` in C puts a module in area `_BANK1`,
-which the linker option `-b _BANK1=0x18000` places in bank 1.
+which the linker option `-a _BANK1=0x18000` places in bank 1.
 
 `romgen` maps each `(N << 16) | logical` link address to its place in the ROM image
 (see [`building-roms.md`](building-roms.md)).

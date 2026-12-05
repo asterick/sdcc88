@@ -7,8 +7,8 @@
 # the removed bytes must be listed at their moved address.
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDAS="${REPO}/build/sdcc-4.5.0/bin/sdas88"
-SDLD="${REPO}/build/sdcc-4.5.0/bin/sdld88"
+SDAS="${REPO}/build/sdcc/bin/sdas88"
+SDLD="${REPO}/build/sdcc/bin/sdld88"
 [ -x "$SDAS" ] || { echo "!! sdas88 not built — run scripts/build-sdas.sh as88" >&2; exit 2; }
 [ -x "$SDLD" ] || { echo "!! sdld88 not built — run scripts/build-sdld.sh" >&2; exit 2; }
 
@@ -31,7 +31,7 @@ EOF
 
 "$SDAS" -o "$tmp/a.rel" "$tmp/a.asm" || { echo "FAIL: assemble a"; exit 1; }
 "$SDAS" -o "$tmp/b.rel" "$tmp/b.asm" || { echo "FAIL: assemble b"; exit 1; }
-"$SDLD" -nmwxi -b _CODE=0x21D0 "$tmp/out.ihx" "$tmp/a.rel" "$tmp/b.rel" >/dev/null 2>&1 \
+"$SDLD" -nmwxi -a _CODE=0x21D0 "$tmp/out.ihx" "$tmp/a.rel" "$tmp/b.rel" >/dev/null 2>&1 \
 	|| { echo "FAIL: link"; exit 1; }
 
 map_addr() { gawk -v s="$1" '$2 == s { print toupper($1); exit }' "$tmp/out.map"; }

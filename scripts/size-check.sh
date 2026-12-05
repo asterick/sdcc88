@@ -16,7 +16,7 @@
 #   SIZE_NO_BUILD=1 scripts/size-check.sh   # reuse the last compiler build (skip overlay+make)
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDCC="${REPO}/build/sdcc-4.5.0"
+SDCC="${REPO}/build/sdcc"
 SDCCBIN="${SDCC}/src/sdcc"
 SDAS="${SDCC}/bin/sdas88"
 SDLD="${SDCC}/bin/sdld88"
@@ -63,13 +63,13 @@ linked_bytes() {
   "${SDCCBIN}" -ms1c88 --c1mode -o "${OUT}/a.asm" < "${OUT}/pp.c" 2>/dev/null || { echo ERR; return; }
   "${SDAS}" -o "${OUT}/a.rel" "${OUT}/a.asm" >/dev/null 2>&1 || { echo ERR; return; }
   local undef
-  undef="$("${SDLD}" -nwxi -b _CODE=0x2100 -b _DATA=0x1000 \
+  undef="$("${SDLD}" -nwxi -a _CODE=0x2100 -a _DATA=0x1000 \
             "${OUT}/probe.ihx" "${OUT}/a.rel" -k "${LIBDIR}" -l s1c88 2>&1 \
           | sed -nE "s/.*Undefined Global '([^']+)'.*/\1/p" | sort -u)"
-  # Always emit a (possibly empty) _STUB area so `-b _STUB` always binds.
+  # Always emit a (possibly empty) _STUB area so `-a _STUB` always binds.
   { echo "	.area _STUB"; for s in $undef; do printf '\t.globl %s\n%s:\t.ds 2\n' "$s" "$s"; done; } > "${OUT}/stub.s"
   "${SDAS}" -o "${OUT}/stub.rel" "${OUT}/stub.s" >/dev/null 2>&1 || { echo ERR; return; }
-  "${SDLD}" -nwxi -b _CODE=0x2100 -b _STUB=0x7000 -b _DATA=0x1000 \
+  "${SDLD}" -nwxi -a _CODE=0x2100 -a _STUB=0x7000 -a _DATA=0x1000 \
       "${OUT}/l.ihx" "${OUT}/a.rel" "${OUT}/stub.rel" -k "${LIBDIR}" -l s1c88 >/dev/null 2>&1 || { echo ERR; return; }
   gawk '/^:/{ ll=strtonum("0x" substr($0,2,2)); t=substr($0,8,2);
             if (t=="00") s+=ll } END{ print s+0 }' "${OUT}/l.ihx"

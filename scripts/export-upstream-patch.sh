@@ -3,18 +3,18 @@
 # export-upstream-patch.sh — write the whole S1C88 port as one patch against
 # upstream SDCC: third_party/sdcc/s1c88-port.patch (changes to existing files)
 # followed by the port's own directories as new files. The result is applied to
-# a pristine extraction of the tarball to prove it lands without fuzz or rejects.
+# a pristine copy of the base revision to prove it lands without fuzz or rejects.
 #
-#   scripts/export-upstream-patch.sh [out.patch]     # default build/dist/sdcc-<ver>-s1c88.patch
+#   scripts/export-upstream-patch.sh [out.patch]     # default build/dist/sdcc-r<rev>-s1c88.patch
 #
-# Apply with:  cd sdcc-<ver> && patch -p1 < out.patch && autoconf
+# Apply with:  cd trunk/sdcc && patch -p1 < out.patch && autoconf
 # (configure.ac changes; the generated configure is not part of the patch).
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 . "${REPO}/scripts/port-tree.sh"
-OUT="${1:-${REPO}/build/dist/sdcc-${SDCC_VER}-s1c88.patch}"
+OUT="${1:-${REPO}/build/dist/sdcc-r${SDCC_REV}-s1c88.patch}"
 
-[ -f "$TARBALL" ] || { echo "!! no tarball at $TARBALL — run ./build.sh first" >&2; exit 2; }
+[ -f "${PRISTINE}/.svn-revision" ] || { echo "!! no pristine export at $PRISTINE — run ./build.sh first" >&2; exit 2; }
 mkdir -p "$(dirname "$OUT")"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 
@@ -35,21 +35,16 @@ done
 ( cd "$tmp" && LC_ALL=C diff -urN a b ) \
   | sed -E 's#^(---|\+\+\+) ([ab]/[^[:space:]]+).*#\1 \2#' >> "$tmp/out.patch" || true
 
-echo ">> verifying against a pristine sdcc-${SDCC_VER}"
-python3 - "$TARBALL" "$tmp" <<'PY'
-import sys, tarfile
-with tarfile.open(sys.argv[1], 'r:bz2') as t:
-    try: t.extractall(sys.argv[2], filter='data')
-    except TypeError: t.extractall(sys.argv[2])
-PY
-( cd "$tmp/sdcc-${SDCC_VER}" && patch -p1 --fuzz=0 --no-backup-if-mismatch < "$tmp/out.patch" > "$tmp/patch.log" ) \
+echo ">> verifying against pristine SDCC r${SDCC_REV}"
+cp -a "${PRISTINE}" "$tmp/sdcc"
+( cd "$tmp/sdcc" && patch -p1 --fuzz=0 --no-backup-if-mismatch < "$tmp/out.patch" > "$tmp/patch.log" ) \
   || { echo "!! patch does not apply cleanly:" >&2; tail -20 "$tmp/patch.log" >&2; exit 1; }
-if find "$tmp/sdcc-${SDCC_VER}" -name '*.rej' -o -name '*.orig' | grep -q .; then
+if find "$tmp/sdcc" -name '*.rej' -o -name '*.orig' | grep -q .; then
   echo "!! patch left rejects" >&2; exit 1
 fi
 # The patched tree must match what the build tree was built from.
 for f in $(grep -v '^#' "$PORT_FILES" | grep .); do
-  cmp -s "$tmp/sdcc-${SDCC_VER}/$f" "${SDCC}/$f" \
+  cmp -s "$tmp/sdcc/$f" "${SDCC}/$f" \
     || { echo "!! $f: build tree differs from the patch — run scripts/regen-port-patch.sh" >&2; exit 1; }
 done
 cp "$tmp/out.patch" "$OUT"

@@ -35,7 +35,7 @@
 #   SDK_VERSION=v1.0 scripts/package-sdk.sh
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDCC="${REPO}/build/sdcc-4.5.0"
+SDCC="${REPO}/build/sdcc"
 
 # --- prereqs: the full SDK (lazy component builds are fast no-ops once built) ---
 [ -x "${SDCC}/src/sdcc" ] || { echo "!! sdcc not built — run ./build.sh" >&2; exit 2; }

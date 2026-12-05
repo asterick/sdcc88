@@ -1,5 +1,6 @@
 ;--------------------------------------------------------
 ; File Created by SDCC : free open source ISO C Compiler
+; Version 4.6.5 #0 (Linux)
 ;--------------------------------------------------------
 	
 	.optsdcc -ms1c88
@@ -1135,5 +1136,5 @@ __xinit__np:
 	.dw _buf
 __xinit__lp:
 ; generic printIvalPtr
-	.byte #0x45,#0x23,#0x01
+	.byte #0x45,#0x23,#0x00
 	.area _CABS (ABS)

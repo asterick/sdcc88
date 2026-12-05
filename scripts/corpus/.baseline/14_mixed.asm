@@ -1,5 +1,6 @@
 ;--------------------------------------------------------
 ; File Created by SDCC : free open source ISO C Compiler
+; Version 4.6.5 #0 (Linux)
 ;--------------------------------------------------------
 	
 	.optsdcc -ms1c88
@@ -11,7 +12,7 @@
 	.globl _matrix
 	.globl _fsm
 	.globl _state
-	.globl __mulint
+	.globl ___mulint
 ;--------------------------------------------------------
 ; ram data
 ;--------------------------------------------------------
@@ -114,7 +115,7 @@ _matrix::
 	xor	a, a
 	ld	-4 (ix), a
 	ld	-3 (ix), a
-00114$:
+00120$:
 	ld	a, -4 (ix)
 	ld	b, #0x00
 	sla	a
@@ -148,7 +149,7 @@ _matrix::
 	ld	l, a
 	ld	a, -8 (ix)
 	ld	b, -7 (ix)
-	bcall	__mulint
+	bcall	___mulint
 	add	a, -6 (ix)
 	ld	-6 (ix), a
 	ld	a, b
@@ -165,7 +166,7 @@ _matrix::
 	ld	-4 (ix), a
 	ld	hl, 14 (sp)
 	cp	hl, #0x0004
-	jrs	C, 00114$
+	jrs	C, 00120$
 	ld	a, -6 (ix)
 	ld	b, -5 (ix)
 	ld	sp, ix

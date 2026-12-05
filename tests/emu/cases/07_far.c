@@ -7,7 +7,7 @@
  * the located tables AND far WRITES to scratch far addresses both work (the core
  * now combines RAM + cartridge into one writable space).
  *
- * crt0 places _FAR at physical 0x10000 (page 1) via -b _FAR / --far, so every
+ * crt0 places _FAR at physical 0x10000 (page 1) via -a _FAR / --far, so every
  * pointer here carries a nonzero page byte — the test would pass trivially if
  * the page were silently dropped (it was, in five middle-end miscompiles #9
  * fixed), so the nonzero-page assertion is load-bearing.

@@ -1,5 +1,6 @@
 ;--------------------------------------------------------
 ; File Created by SDCC : free open source ISO C Compiler
+; Version 4.6.5 #0 (Linux)
 ;--------------------------------------------------------
 	
 	.optsdcc -ms1c88
@@ -27,11 +28,11 @@
 	.globl _ui
 	.globl _sc
 	.globl _uc
-	.globl __mullong
-	.globl __divuint
-	.globl __modsint
-	.globl __divsint
-	.globl __mulint
+	.globl ___mullong
+	.globl ___divuint
+	.globl ___modsint
+	.globl ___divsint
+	.globl ___mulint
 ;--------------------------------------------------------
 ; ram data
 ;--------------------------------------------------------
@@ -145,25 +146,25 @@ _sub_l::
 ; Function mul_i
 ; ---------------------------------
 _mul_i::
-	bjump	__mulint
+	bjump	___mulint
 	ret
 ;	---------------------------------
 ; Function div_i
 ; ---------------------------------
 _div_i::
-	bjump	__divsint
+	bjump	___divsint
 	ret
 ;	---------------------------------
 ; Function mod_i
 ; ---------------------------------
 _mod_i::
-	bjump	__modsint
+	bjump	___modsint
 	ret
 ;	---------------------------------
 ; Function div_u
 ; ---------------------------------
 _div_u::
-	bjump	__divuint
+	bjump	___divuint
 	ret
 ;	---------------------------------
 ; Function mul_l
@@ -177,7 +178,7 @@ _mul_l::
 	push	iy
 	ld	iy, 11 (sp)
 	push	iy
-	bcall	__mullong
+	bcall	___mullong
 	pop	iy
 	pop	iy
 	ld	0 (sp), ba

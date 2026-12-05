@@ -50,7 +50,7 @@ note() { if [ -n "$TAP" ]; then echo "$@" >&2; else echo "$@"; fi; }
 # build once (overlay + make, same as run-tests.sh); the per-mode suite runs
 # then all use EMU_NO_BUILD=1
 if [ -z "${EMU_NO_BUILD:-}" ]; then
-  SDCC="${REPO}/build/sdcc-4.5.0"
+  SDCC="${REPO}/build/sdcc"
   [ -f "${SDCC}/config.status" ] || { echo ">> not configured — run ./build.sh first" >&2; exit 2; }
   note ">> overlay + build sdcc (once)"
   ( . "${REPO}/scripts/port-tree.sh"; overlay_port )
