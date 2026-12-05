@@ -716,31 +716,12 @@ diff -urN a/src/SDCCglue.c b/src/SDCCglue.c
    else if (size == GPTRSIZE)
      {
        printGPointerType (oBuf, val->name, sym->name,
-@@ -2155,7 +2177,17 @@
-   emitRegularMap (i_abs, true, true);
-   emitRegularMap (bit, true, true);
-   emitRegularMap (pdata, true, true);
--  emitRegularMap (xdata, true, true);
-+  if (TARGET_IS_S1C88)
-+    {
-+      /* __far objects are ROM data, emitted with their initializers in place */
-+      if (xdata->syms)
-+        {
-+          dbuf_tprintf (&xdata->oBuf, "\t!areacode\n", xdata->sname);
-+          emitStaticSeg (xdata, &xdata->oBuf);
-+        }
-+    }
-+  else
-+    emitRegularMap (xdata, true, true);
-   emitRegularMap (x_abs, true, true);
-   if (port->genXINIT)
-     {
-@@ -2599,7 +2631,7 @@
+@@ -2599,7 +2621,7 @@
      }
  
    /* copy external ram data */
 -  if (xdata && (mcs51_like || TARGET_MOS6502_LIKE || TARGET_IS_EZ80 || TARGET_RABBIT_LIKE || TARGET_IS_TLCS90))
-+  if (xdata && (mcs51_like || TARGET_MOS6502_LIKE || TARGET_IS_EZ80 || TARGET_RABBIT_LIKE || TARGET_IS_TLCS90 || (TARGET_IS_S1C88 && dbuf_get_length (&xdata->oBuf))))
++  if (xdata && (mcs51_like || TARGET_MOS6502_LIKE || TARGET_IS_EZ80 || TARGET_RABBIT_LIKE || TARGET_IS_TLCS90 || TARGET_IS_S1C88))
      {
        fprintf (asmFile, "%s", iComments2);
        fprintf (asmFile, "; uninitialized external ram data\n");
@@ -855,6 +836,27 @@ diff -urN a/src/SDCCmain.c b/src/SDCCmain.c
          {
  
            /* code segment start */
+diff -urN a/src/SDCCmem.c b/src/SDCCmem.c
+--- a/src/SDCCmem.c
++++ b/src/SDCCmem.c
+@@ -249,7 +249,7 @@
+   xdata = allocMap (0, 1, 0, 0, 0, 0, options.xdata_loc, XDATA_NAME, 'F', FPOINTER);
+   xidata = allocMap (0, 1, 0, 0, 0, 0, 0, XIDATA_NAME, 'F', FPOINTER);
+   xinit = allocMap (0, 1, 0, 0, 0, 1, 0, XINIT_NAME, 'C', CPOINTER);
+-  if (TARGET_RABBIT_LIKE || TARGET_IS_EZ80 || TARGET_IS_TLCS90)
++  if (TARGET_RABBIT_LIKE || TARGET_IS_EZ80 || TARGET_IS_TLCS90 || TARGET_IS_S1C88)
+     xconst = allocMap (0, 1, 0, 0, 0, 1, 0, XCONST_NAME, 'F', FPOINTER);
+ 
+   /* Absolute external storage segment ;
+@@ -444,7 +444,7 @@
+         }
+       break;
+     case S_XDATA:
+-      if ((TARGET_RABBIT_LIKE || TARGET_IS_EZ80 || TARGET_IS_TLCS90) && (sym->level == 0 || SPEC_STAT(sym->etype)) && !SPEC_ABSA (sym->etype))
++      if ((TARGET_RABBIT_LIKE || TARGET_IS_EZ80 || TARGET_IS_TLCS90 || TARGET_IS_S1C88) && (sym->level == 0 || SPEC_STAT(sym->etype)) && !SPEC_ABSA (sym->etype))
+         {
+           sym_link *t = sym->type;
+           while (IS_ARRAY (t))
 diff -urN a/src/SDCCopt.c b/src/SDCCopt.c
 --- a/src/SDCCopt.c
 +++ b/src/SDCCopt.c

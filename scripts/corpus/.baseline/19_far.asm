@@ -64,8 +64,8 @@
 	.globl _rd1
 	.globl _gfw
 	.globl _gff
-	.globl _fbuf
 	.globl _ftbl
+	.globl _fbuf
 	.globl _lp
 	.globl _np
 	.globl _fp
@@ -107,27 +107,9 @@ _lp::
 ;--------------------------------------------------------
 ; uninitialized external ram data
 ;--------------------------------------------------------
-	.area _FAR
-_ftbl:
-	.db #0x01	; 1
-	.db #0x02	; 2
-	.db #0x03	; 3
-	.db #0x04	; 4
-	.db #0x05	; 5
-	.db #0x06	; 6
-	.db #0x07	; 7
-	.db #0x08	; 8
-_fbuf:
+	.area _FARDATA
+_fbuf::
 	.ds 4
-_gff:
-	.db 0xdb
-_gfw:
-	.db 0xbc
-	.db 0x0a
-	.db 0x38
-	.db 0x03
-	.db 0x34
-	.db 0x12
 ;--------------------------------------------------------
 ; absolute external ram data
 ;--------------------------------------------------------
@@ -139,6 +121,25 @@ _gfw:
 	.area _GSINIT
 	.area _GSFINAL
 	.area _GSINIT
+	.area _FAR
+_ftbl:
+	.db #0x01	; 1
+	.db #0x02	; 2
+	.db #0x03	; 3
+	.db #0x04	; 4
+	.db #0x05	; 5
+	.db #0x06	; 6
+	.db #0x07	; 7
+	.db #0x08	; 8
+_gff:
+	.db 0xdb
+_gfw:
+	.db 0xbc
+	.db 0x0a
+	.db 0x38
+	.db 0x03
+	.db 0x34
+	.db 0x12
 ;--------------------------------------------------------
 ; Home
 ;--------------------------------------------------------

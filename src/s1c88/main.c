@@ -467,8 +467,8 @@ PORT s1c88_port =
     "DATA",
     NULL,                       /* idata */
     NULL,                       /* pdata */
-    "FAR",                      /* xdata: the __far data space, paged by EP */
-    NULL,                       /* xconst */
+    "FARDATA",                  /* xdata: writable __far objects */
+    "FAR",                      /* xconst: __far objects, read-only and paged by EP */
     NULL,                       /* bit */
     "RSEG (ABS)",
     "GSINIT",                   /* static initialization */

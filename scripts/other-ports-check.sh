@@ -3,7 +3,8 @@
 # other-ports-check.sh — show that the S1C88 port leaves every other SDCC target
 # alone. The same C sources are compiled for each stock port by an unmodified
 # SDCC and by the patched one; then assembled and linked by both toolchains.
-# Every asm, object and linked image must be identical.
+# Every asm, object and linked image must be identical. (The PIC ports need
+# gputils to configure and are not part of the comparison.)
 #
 #   PRISTINE_BUILD=/path/to/built/pristine/sdcc scripts/other-ports-check.sh
 #
@@ -15,7 +16,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 PRISTINE_BUILD="${PRISTINE_BUILD:-${REPO}/build/sdcc-pristine-build}"
 [ -x "${PRISTINE_BUILD}/src/sdcc" ] || { echo "!! no pristine build at ${PRISTINE_BUILD}" >&2; exit 2; }
 
-PORTS="${PORTS:-mcs51 ds390 ds400 z80 z180 r2k r2ka r3ka sm83 tlcs90 ez80_z80 z80n r800 hc08 s08 stm8 pdk13 pdk14 pdk15 mos6502 mos65c02 f8 pic14 pic16}"
+PORTS="${PORTS:-mcs51 ds390 ds400 z80 z180 r2k r2ka r3ka r4k r5k r6k sm83 tlcs90 ez80 z80n r800 hc08 s08 stm8 pdk13 pdk14 pdk15 mos6502 mos65c02 huc6280 f8 f8l}"
 # port : assembler dir : linker (only where both exist in the trees)
 TOOLS="mcs51:as8051:sdld z80:asz80:sdldz80 sm83:asgb:sdldgb hc08:as6808:sdld6808 stm8:asstm8:sdldstm8 pdk14:aspdk14:sdldpdk f8:asf8:sdldf8"
 

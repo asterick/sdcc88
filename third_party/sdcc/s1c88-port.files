@@ -30,3 +30,4 @@ sdas/linksrc/lkarea.c
 sdas/linksrc/lkmain.c
 sdas/linksrc/lklist.c
 sdas/linksrc/lkrloc3.c
+src/SDCCmem.c
