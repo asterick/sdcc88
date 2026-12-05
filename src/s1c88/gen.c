@@ -117,15 +117,9 @@ enum asminst
   A_NEG,
   A_OR,
   A_RL,
-  A_RLA,
   A_RLC,
-  A_RLCA,
-  A_RLD,
   A_RR,
-  A_RRA,
   A_RRC,
-  A_RRCA,
-  A_RRD,
   A_SBC,
   A_SLA,
   A_SRA,
@@ -149,15 +143,9 @@ static const char *asminstnames[] =
   "neg",
   "or",
   "rl",
-  "rla",
   "rlc",
-  "rlca",
-  "rld",
   "rr",
-  "rra",
   "rrc",
-  "rrca",
-  "rrd",
   "sbc",
   "sla",
   "sra",
@@ -1144,18 +1132,10 @@ emit3Cost (enum asminst inst, const asmop *op1, int offset1, const asmop *op2, i
   switch (inst)
     {
     case A_CPL:
-    case A_RLA:
-    case A_RLCA:
-    case A_RRA:
-    case A_RRCA:
       cost2 (1, 4);
       return;
     case A_NEG:
       cost2 (2, 8);
-      return;
-    case A_RLD:
-    case A_RRD:
-      cost2 (2, 18);
       return;
     case A_LD:
       ld_cost (op1, offset1, op2, offset2, true);
@@ -1621,13 +1601,7 @@ aopForSym (const iCode * ic, symbol * sym, bool requires_a)
 
   /* only remaining is far space */
   /* in which case DPTR gets the address */
-  if (IY_RESERVED)
-    {
-      /* emitDebug ("; AOP_HL for %s", sym->rname); */
-      sym->aop = aop = newAsmop (AOP_HL);
-    }
-  else
-    sym->aop = aop = newAsmop (AOP_IY);
+  sym->aop = aop = newAsmop (AOP_IY);
 
   aop->size = getSize (sym->type);
   aop->aopu.aop_dir = sym->rname;
@@ -2127,8 +2101,6 @@ aopArgRegS1C88 (sym_link *ftype, int i)
       asmop *chosen = 0;
       for (int k = 0; k < n; k++)
         {
-          if (IY_RESERVED && list[k] == ASMOP_IY)   /* --reserve-iy keeps IY out of the ABI */
-            continue;
           unsigned m = aopArgByteMask (list[k]);
           if (!(m & consumed))
             {
@@ -2759,40 +2731,6 @@ fetchPairLong (PAIR_ID pairId, asmop *aop, const iCode *ic, int offset)
               cost2 (2, 7);
             }
         }
-      /* we need to get it byte by byte */
-      else if (pairId == PAIR_HL && (IY_RESERVED) && (aop->type == AOP_HL || aop->type == AOP_EXSTK) && requiresHL (aop))
-        {
-          if (!regalloc_dry_run)        // TODO: Fix this to get correct cost!
-            aopGet (aop, offset, FALSE);
-          switch (aop->size - offset)
-            {
-            case 1:
-              emit2 ("ld l, !*hl");
-              cost2 (1, 7);
-              emit2 ("ld h, !immedbyte", 0u);
-              cost2 (2, 7);
-              break;
-            default:
-              wassertl (aop->size - offset > 1, "Attempted to fetch no data into HL");
-              {
-                  if (ic && bitVectBitValue (ic->rMask, A_IDX))
-                    _push (PAIR_AF);
-
-                  emit2 ("!ldahli");
-                  {
-                      cost2 (1, 7); // ld , a(hl)
-                      cost2 (1, 6); // inc hl
-                    }
-                  emit2 ("ld h, !*hl");
-                  cost2 (1, 7);
-                  emit3 (A_LD, ASMOP_L, ASMOP_A);
-
-                  if (ic && bitVectBitValue (ic->rMask, A_IDX))
-                    _pop (PAIR_AF);
-                }
-              break;
-            }
-        }
       else if (pairId == PAIR_IY)
         {
           int fp_offset = aop->aopu.aop_stk + offset + (aop->aopu.aop_stk > 0 ? _G.stack.param_offset : 0);
@@ -3154,12 +3092,9 @@ aopGet (asmop *aop, int offset, bool bit16)
           break;
 
         case AOP_EXSTK:
-          if (!IY_RESERVED)
-            {
-              setupPair (PAIR_IY, aop, offset);
-              dbuf_tprintf (&dbuf, "!*iyx", offset);
-              break;
-            }
+          setupPair (PAIR_IY, aop, offset);
+          dbuf_tprintf (&dbuf, "!*iyx", offset);
+          break;
 
         case AOP_STK:
           
@@ -3336,21 +3271,18 @@ aopPut (asmop *aop, const char *s, int offset)
       break;
 
     case AOP_EXSTK:
-      if(!IY_RESERVED)
+      if (!canAssignToPtr (s) || isConstantString (s))
         {
-          if (!canAssignToPtr (s) || isConstantString (s))   /* S1C88: ld (iy+d),#imm illegal — route immediate through A */
-            {
-              emit2 ("ld a, %s", s);
-              setupPair (PAIR_IY, aop, offset);
-              emit2 ("ld !*iyx, a", offset);
-            }
-          else
-            {
-              setupPair (PAIR_IY, aop, offset);
-              emit2 ("ld !*iyx, %s", offset, s);
-            }
-          break;
-       }
+          emit2 ("ld a, %s", s);
+          setupPair (PAIR_IY, aop, offset);
+          emit2 ("ld !*iyx, a", offset);
+        }
+      else
+        {
+          setupPair (PAIR_IY, aop, offset);
+          emit2 ("ld !*iyx, %s", offset, s);
+        }
+      break;
 
     case AOP_STK:
       if (aop->type == AOP_EXSTK)
@@ -3722,32 +3654,6 @@ commitPair (asmop *aop, PAIR_ID id, const iCode *ic, bool dont_destroy) // Obsol
         cost2 (1, 11);
     }
 
-  else if (id == PAIR_HL && requiresHL (aop) && (IY_RESERVED && aop->type != AOP_HL && aop->type != AOP_IY))
-    {
-      /* S1C88: stage through A and B; save a live B. */
-      bool save_b = ic && !isRegDead (B_IDX, ic);
-      if (save_b)
-        {
-          emit2 ("push b");
-          cost2 (1, 11);
-          _G.stack.pushed += 1;
-        }
-      emit3 (A_LD, ASMOP_A, ASMOP_L);
-      emit3 (A_LD, ASMOP_B, ASMOP_H);
-      if (!regalloc_dry_run)
-        {
-          aopPut (aop, "a", 0);
-          aopPut (aop, "b", 1);
-        }
-      ld_cost (aop, 0, ASMOP_A, 0, true);
-      ld_cost (aop, 0, ASMOP_B, 0, true);
-      if (save_b)
-        {
-          emit2 ("pop b");
-          cost2 (1, 10);
-          _G.stack.pushed -= 1;
-        }
-    }
   else
     {
       /* Special cases */
@@ -5155,7 +5061,7 @@ genIpush (const iCode *ic)
            hl_free/ba_free terms get through h_free/l_free/a_free/b_free.  Without
            it the 3-byte function-pointer push in vsprintf staged the high word
            through IY and wiped the va_list argument (2026-10). */
-        bool iy_free = !IY_RESERVED && isPairDead (PAIR_IY, ic) && !send_iyl && !send_iyh;
+        bool iy_free = isPairDead (PAIR_IY, ic) && !send_iyl && !send_iyh;
 
         if (getPairId_o (IC_LEFT (ic)->aop, size - 2) != PAIR_INVALID || aluPairId (IC_LEFT (ic)->aop, size - 2) == PAIR_BA)
           {
@@ -5607,49 +5513,47 @@ genCall (const iCode *ic)
       PAIR_ID pair;
       int fp_offset, sp_offset;
 
-      /* S1C88: prefer IY for the hidden-buffer address whenever the argument
-         ABI leaves it free — for direct calls too, not only PCALL.  The HL
-         fallback stages through BA, and with sdcccall(1) the first two 16-bit
-         args occupy BA AND HL, so a struct-return call with two int args has
-         no scratch pair on that path (it used to hit the wassert below).  IY
-         is caller-clobbered (it is an argument register, s19), so it is fair
-         game after _saveRegsForCall. */
-      pair = (!IY_RESERVED && !aopArgsUseIY (ftype)) ? PAIR_IY : PAIR_HL;
-      if (!hl_free && pair == PAIR_HL)
-        _push (PAIR_HL);
+      /* The address of the return buffer is passed as a hidden stack
+         argument.  IY builds it when no argument travels there; otherwise
+         HL does, writing into a reserved stack slot when HL itself is live. */
+      pair = !aopArgsUseIY (ftype) ? PAIR_IY : PAIR_HL;
+      const bool via_slot = (!hl_free && pair == PAIR_HL);
+      if (via_slot)
+        {
+          emit2 ("push hl");
+          cost2 (1, 11);
+          _push (PAIR_HL);
+        }
       aopOp (IC_RESULT (ic), ic, true, false);
       wassert (IC_RESULT (ic)->aop->type == AOP_STK || IC_RESULT (ic)->aop->type == AOP_EXSTK);
       fp_offset =
         IC_RESULT (ic)->aop->aopu.aop_stk + (IC_RESULT (ic)->aop->aopu.aop_stk >
             0 ? _G.stack.param_offset : 0);
-      sp_offset = fp_offset + _G.stack.pushed + _G.stack.offset;
-      {
-          emit2 ("ld %s, !immedword", _pairs[pair].name, (unsigned)sp_offset);
-          if (pair == PAIR_IY)
-            cost2 (4, 14);
-          else
-            cost2 (3, 10);
-          emit2 ("add %s, sp", _pairs[pair].name);
+      sp_offset = fp_offset + _G.stack.pushed + _G.stack.offset + (via_slot ? 2 : 0);
+      emit2 ("ld %s, !immedword", _pairs[pair].name, (unsigned)sp_offset);
+      if (pair == PAIR_IY)
+        cost2 (4, 14);
+      else
+        cost2 (3, 10);
+      emit2 ("add %s, sp", _pairs[pair].name);
+      if (pair == PAIR_IY)
+        cost2 (2, 15);
+      else
+        cost2 (1, 11);
+      if (via_slot)
+        {
+          emit2 ("ld 2 (sp), hl");
+          cost2 (3, 6);
+          _pop (PAIR_HL);
+        }
+      else
+        {
+          emit2 ("push %s", _pairs[pair].name);
           if (pair == PAIR_IY)
             cost2 (2, 15);
           else
             cost2 (1, 11);
         }
-      if (!hl_free && pair == PAIR_HL)
-        {
-          /* S1C88: stage the buffer address in BA while restoring HL
-            . */
-          wassert (isPairDead (PAIR_BA, ic));
-          emit2 ("ld ba, hl");
-          cost2 (2, 0);
-          _pop (PAIR_HL);
-          pair = PAIR_BA;
-        }
-      emit2 ("push %s", _pairs[pair].name);
-      if (pair == PAIR_IY)
-        cost2 (2, 15);
-      else
-        cost2 (1, 11);
       if (!regalloc_dry_run)
         _G.stack.pushed += 2;
       freeAsmop (IC_RESULT (ic), 0);
@@ -5809,7 +5713,7 @@ genCall (const iCode *ic)
           adjustStack (prestackadjust, !a_parm, !hl_parm, false);
           emit2 (".globl __sdcc_fptr");
 
-          if (hl_parm && !IY_RESERVED && !aopArgsUseIY (ftype))
+          if (hl_parm && !aopArgsUseIY (ftype))
             {
               /* offset through IY, bank through (parked) A */
               spillPair (PAIR_IY);
@@ -5918,18 +5822,6 @@ genCall (const iCode *ic)
               else
                 cost2 (3, 17);
             }
-          else if (IFFUNC_ISZ88DK_SHORTCALL(ftype))
-            {
-              int rst = ftype->funcAttrs.z88dk_shortcall_rst;
-              int value = ftype->funcAttrs.z88dk_shortcall_val;
-              emit2 ("rst !constbyte", (unsigned)rst);
-              cost2 (1, 11);
-              if (value < 256)
-                emit2 ("defb !constbyte\n", (unsigned)value);
-              else
-                emit2 ("defw !constword\n", (unsigned)value);
-              regalloc_dry_run_cost_bytes += 2 + (value >= 256);
-            }
           else
             {
               /* Compiler-support routines (__mulint, __divsint, …) are created
@@ -5986,7 +5878,7 @@ genCall (const iCode *ic)
       adjustStack (ic->parmBytes + bigreturn * 2,
         !return_in_reg || !aopRet (ftype) || aopRet (ftype)->regs[A_IDX] < 0 || aopRet (ftype)->regs[A_IDX] > IC_RESULT (ic)->aop->size,
         !return_in_reg || !aopRet (ftype) || (aopRet (ftype)->regs[L_IDX] < 0 || aopRet (ftype)->regs[L_IDX] > IC_RESULT (ic)->aop->size) && (aopRet (ftype)->regs[H_IDX] < 0 || aopRet (ftype)->regs[H_IDX] > IC_RESULT (ic)->aop->size),
-        !IY_RESERVED);
+        true);
 
       if (regalloc_dry_run)
         _G.stack.pushed += ic->parmBytes + bigreturn * 2;
@@ -6218,7 +6110,7 @@ genFunction (const iCode * ic)
       {
           if (!_G.omitFramePtr)
             emit2 ((optimize.codeSize && !s1c88IsParmInCall (sym->type, "l") && !s1c88IsParmInCall (sym->type, "h")) ? "!enters" : "!enter");
-          adjustStack (-sym->stack, !s1c88IsParmInCall (sym->type, "a"), !s1c88IsParmInCall (sym->type, "l") && !s1c88IsParmInCall (sym->type, "h"), !IY_RESERVED);
+          adjustStack (-sym->stack, !s1c88IsParmInCall (sym->type, "a"), !s1c88IsParmInCall (sym->type, "l") && !s1c88IsParmInCall (sym->type, "h"), true);
         }
       _G.stack.pushed = 0;
     }
@@ -6243,7 +6135,7 @@ genEndFunction (iCode *ic)
   /* __critical __interrupt without an interrupt number is the non-maskable interrupt */
   bool is_nmi = IFFUNC_ISCRITICAL (sym->type) && FUNC_INTNO (sym->type) == INTNO_UNSPEC;
   bool hl_free = !aopRet (sym->type) || aopRet (sym->type)->regs[L_IDX] < 0 && aopRet (sym->type)->regs[H_IDX] < 0;
-  bool iy_free = !IY_RESERVED && (!aopRet (sym->type) || aopRet (sym->type)->regs[IYL_IDX] < 0 && aopRet (sym->type)->regs[IYH_IDX] < 0);
+  bool iy_free = (!aopRet (sym->type) || aopRet (sym->type)->regs[IYL_IDX] < 0 && aopRet (sym->type)->regs[IYH_IDX] < 0);
 
   wassert (!regalloc_dry_run);
   wassertl (!_G.stack.pushed, "Unbalanced stack.");
@@ -6643,6 +6535,7 @@ genPlusIncr (const iCode *ic)
         }
 
       if (size == 2 && icount == 256 && ic->result->aop->type == AOP_REG && ic->left->aop->type == AOP_REG && ic->result->aop->aopu.aop_reg[0]->rIdx == ic->left->aop->aopu.aop_reg[0]->rIdx &&
+        ic->result->aop->aopu.aop_reg[1]->rIdx == ic->left->aop->aopu.aop_reg[1]->rIdx &&
         (HAS_IYL_INST || !aopInReg (ic->result->aop, 1, IYL_IDX) && !aopInReg (ic->result->aop, 1, IYH_IDX)))
         {
           emit3_o (A_INC, ic->result->aop, 1, 0, 0);
@@ -7316,7 +7209,7 @@ genPlus (iCode * ic)
         {
           /* Top-byte add into L with HL dead: the garbage in B only feeds H,
              which this result never reads. */
-          emit2 ("ld a, !immedbyte", (ulFromVal (IC_RIGHT (ic)->aop->aopu.aop_lit)) & 0xffu);
+          emit2 ("ld a, !immedbyte", (unsigned) byteOfVal (IC_RIGHT (ic)->aop->aopu.aop_lit, i));
           cost2 (2, 7);
           emit2 ("add hl, ba");
           cost2 (1, 11);
@@ -7973,7 +7866,11 @@ genMult (iCode *ic)
   wassertl (IC_RIGHT (ic)->aop->type == AOP_LIT, "Right must be a literal.");
 
   val = (int) ulFromVal (IC_RIGHT (ic)->aop->aopu.aop_lit);
-  wassertl (val != 1, "Can't multiply by 1");
+  if (!val)
+    {
+      genMove (IC_RESULT (ic)->aop, ASMOP_ZERO, isRegDead (A_IDX, ic), isPairDead (PAIR_HL, ic), isPairDead (PAIR_IY, ic));
+      goto release;
+    }
 
   // Try to use mlt.
   
@@ -8590,6 +8487,18 @@ _getPairIdName (PAIR_ID id)
    a's high byte). A (the left operand) is preserved by construction; flags
    (incl. the carry chain) survive the push/pop. Any other operand is just
    emit3_o. */
+/* Load a byte that is being modified in place.  The operand's value
+   information describes its final value, not the intermediate one, so the
+   byte is always read from its location; the load leaves the flags alone. */
+static void
+loadWorkingByte (asmop *scratch, asmop *aop, int offset)
+{
+  const bool anything = aop->valinfo.anything;
+  aop->valinfo.anything = true;
+  cheapMove (scratch, 0, aop, offset, false);
+  aop->valinfo.anything = anything;
+}
+
 static void
 emit3_8alu (enum asminst inst, asmop *src, int soffset, const iCode *ic)
 {
@@ -8640,7 +8549,7 @@ emit3_shift (enum asminst inst, asmop *aop, int offset, const iCode *ic)
       emit2 (use_a ? "push a" : "push b");
       cost2 (2, 11);
     }
-  cheapMove (scr, 0, aop, offset, false);   /* ld scr, <byte>  — flag-neutral */
+  loadWorkingByte (scr, aop, offset);
   emit3 (inst, scr, 0);
   cheapMove (aop, offset, scr, 0, false);   /* ld <byte>, scr  — flag-neutral */
   if (!dead)
@@ -8672,7 +8581,7 @@ emit3_incdec (enum asminst inst, asmop *aop, int offset, const iCode *ic)
       emit2 ("push a");
       cost2 (2, 11);
     }
-  cheapMove (ASMOP_A, 0, aop, offset, false);   /* ld a, <byte>   — flag-neutral */
+  loadWorkingByte (ASMOP_A, aop, offset);
   emit3 (inst, ASMOP_A, 0);                      /* inc/dec a       — sets Z      */
   cheapMove (aop, offset, ASMOP_A, 0, false);    /* ld <byte>, a    — flag-neutral */
   if (!a_dead)
@@ -8896,8 +8805,8 @@ genCmp (operand * left, operand * right, operand * result, iCode * ifx, int sign
                   if (!size)
                     {
                       emit3 (A_RL, ASMOP_A, 0);
-                      emit2 ("ccf");
-                      cost2 (1, 4);
+                      emit2 ("xor sc, #0x02");
+                      cost2 (2, 3);
                       emit3 (A_RR, ASMOP_A, 0);
                     }
                   /* Subtract through, propagating the carry */
@@ -9005,6 +8914,7 @@ genCmp (operand * left, operand * right, operand * result, iCode * ifx, int sign
                 emit3 (A_CP, ASMOP_A, ASMOP_A);
               emit3w (A_SBC, ASMOP_HL, ASMOP_BA);
               spillPair (PAIR_HL);
+              a_always_byte = -1;
               started = true;
               size -= 2;
               offset += 2;
@@ -9824,8 +9734,8 @@ genAnd (const iCode * ic, iCode * ifx)
       if (size)
         {
           /* PENDING: Test case for this. */
-          emit2 ("scf");
-          cost2 (1, 4);
+          emit2 ("or sc, #0x02");
+          cost2 (2, 3);
         }
       while (sizel)
         {
@@ -9947,7 +9857,7 @@ genAnd (const iCode * ic, iCode * ifx)
       // bit = left & literal
       if (size)
         {
-          emit2 ("clr c");
+          emit2 ("and sc, #0xfd");
           if (!regalloc_dry_run)
             emit2 ("!tlabeldef", labelKey2num (tlbl->key));
           regalloc_dry_run_cost += 3;
@@ -9991,8 +9901,10 @@ genAnd (const iCode * ic, iCode * ifx)
           unsigned int bytelit = (aopIsLitVal (result->aop, i, 1, 0x00) || aopIsLitVal (right->aop, i, 1, 0x00)) ? 0x00 : 0xff;
 
           int end;
-          for(end = i; end < size && (!bytelit && aopIsLitVal (result->aop, end, 1, 0x00) || aopIsLitVal (right->aop, end, 1, bytelit)); end++);
-            genMove_o (result->aop, i, bytelit == 0x00 ? ASMOP_ZERO : left->aop, i, end - i, a_free, hl_free, true, true);
+          // A run must not extend over an operand byte whose register A copy is saved on the stack.
+          for(end = i; end < size && (!bytelit && aopIsLitVal (result->aop, end, 1, 0x00) || aopIsLitVal (right->aop, end, 1, bytelit)) &&
+            !(end > i && pushed_a && (aopInReg (left->aop, end, A_IDX) || aopInReg (right->aop, end, A_IDX))); end++);
+          genMove_o (result->aop, i, bytelit == 0x00 ? ASMOP_ZERO : left->aop, i, end - i, a_free, hl_free, true, true);
           if (result->aop->regs[A_IDX] >= i && result->aop->regs[A_IDX] < end)
             a_free = false;
           i = end;
@@ -10265,8 +10177,9 @@ genOr (const iCode * ic, iCode * ifx)
       else if (aopIsLitVal (left->aop, i, 1, 0xff) || aopIsLitVal (right->aop, i, 1, 0xff))
         {
           int end;
-          for(end = i; end < size && (aopIsLitVal (left->aop, end, 1, 0xff) || aopIsLitVal (right->aop, end, 1, 0xff)); end++);
-            genMove_o (result->aop, i, ASMOP_MONE, i, end - i, a_free, hl_free, true, true);
+          for(end = i; end < size && (aopIsLitVal (left->aop, end, 1, 0xff) || aopIsLitVal (right->aop, end, 1, 0xff)) &&
+            !(end > i && pushed_a && (aopInReg (left->aop, end, A_IDX) || aopInReg (right->aop, end, A_IDX))); end++);
+          genMove_o (result->aop, i, ASMOP_MONE, i, end - i, a_free, hl_free, true, true);
           if (result->aop->regs[A_IDX] >= i && result->aop->regs[A_IDX] < end)
             a_free = false;
           i = end;
@@ -10490,7 +10403,9 @@ genEor (const iCode *ic, iCode *ifx, asmop *result_aop, asmop *left_aop, asmop *
           {
             int end;
             for (end = i; end < size && aopIsLitVal (right_aop, end, 1, 0x00); end++);
-            if (pushed_a && left_aop->type == AOP_REG && left_aop->regs[A_IDX] >= i && left_aop->regs[A_IDX] < end)
+            if (pushed_a &&
+              (left_aop->type == AOP_REG && left_aop->regs[A_IDX] >= i && left_aop->regs[A_IDX] < end ||
+              right_aop->type == AOP_REG && right_aop->regs[A_IDX] >= i && right_aop->regs[A_IDX] < end))
               {
                 if (result_aop->regs[A_IDX] >= 0 && result_aop->regs[A_IDX] < i)
                   UNIMPLEMENTED;
@@ -10938,31 +10853,7 @@ shiftR2Left2Result (const iCode *ic, operand *left, int offl, operand *result, i
   int size = 2;
   symbol *tlbl;
 
-  if (!is_signed && aopSame (result->aop, offr, left->aop, offl, 2) && isPairDead (PAIR_HL, ic) && isRegDead (A_IDX, ic) &&
-    (shCount == 4 || shCount == 5) &&
-    (result->aop->type == AOP_DIR || result->aop->type == AOP_HL || result->aop->type == AOP_IY))
-    {
-      emit2 ("xor a, a");
-      cost2 (1, 4);
-      emit2 ("ld hl, !hashedstr+1", result->aop->aopu.aop_dir);
-      cost2 (3, 10);
-      emit3 (A_RRD, 0, 0);
-      if (shCount == 5)
-        {
-          emit2 ("srl (hl)");
-          cost2 (2, 15);
-        }
-      emit2 ("dec hl");
-      cost2 (1, 6);
-      emit3 (A_RRD, 0, 0);
-      if (shCount == 5)
-        {
-          emit2 ("rr (hl)");
-          cost2 (2, 15);
-        }
-      return;
-    }
-  else if ((getPairId (result->aop) == PAIR_HL || getPairId (left->aop) == PAIR_HL) && isPairDead (PAIR_HL, ic) &&
+  if ((getPairId (result->aop) == PAIR_HL || getPairId (left->aop) == PAIR_HL) && isPairDead (PAIR_HL, ic) &&
     shCount == 7 && is_signed)
     {
       tlbl = regalloc_dry_run ? 0 : newiTempLabel (NULL);
@@ -11099,7 +10990,9 @@ shiftL2Left2Result (operand *left, operand *result, int shCount, const iCode *ic
     (optimize.codeSpeed || getPairId (result->aop) != PAIR_HL || getPairId (left->aop) != PAIR_HL)) /* but a sequence of add hl, hl might still be cheaper code-size wise */
     {
       // Handling the low byte in A with xor clearing is cheaper.
-      bool special_a = (isRegDead (A_IDX, ic) && !aopInReg (left->aop, 0, A_IDX) && !aopInReg (left->aop, 1, A_IDX));
+      // Only when neither high byte needs A as its shift scratch.
+      bool special_a = (isRegDead (A_IDX, ic) && !aopInReg (left->aop, 0, A_IDX) &&
+        aopInReg (left->aop, 1, B_IDX) && aopInReg (result->aop, 1, B_IDX));
       asmop *lowbyte = special_a ? ASMOP_A : result->aop;
 
       if (special_a)
@@ -11348,7 +11241,7 @@ genSwap (iCode * ic)
           else if (dead_hl &&
               (left->aop->type != AOP_REG || !aopInReg (left->aop, 0, HL_IDX)))
             { tmp = ASMOP_HL; tmppair = PAIR_HL; }
-          else if (!IY_RESERVED && isPairDead (PAIR_IY, ic) &&
+          else if (isPairDead (PAIR_IY, ic) &&
                    (left->aop->type != AOP_REG || !aopInReg (left->aop, 0, IY_IDX)))
             { tmp = ASMOP_IY; tmppair = PAIR_IY; }
           else 
@@ -11440,15 +11333,6 @@ shiftL1Left2Result (operand *left, int offl, operand *result, int offr, unsigned
 {
   if (!shCount)
     cheapMove (result->aop, offr, left->aop, offl, isRegDead (A_IDX, ic));
-  // add hl, hl is cheap in code size.
-  else if (aopSame (result->aop, offr, left->aop, offr, 1) && !offr && shCount == 4 && isPairDead (PAIR_HL, ic) && isRegDead (A_IDX, ic) &&
-    (result->aop->type == AOP_DIR || result->aop->type == AOP_HL || result->aop->type == AOP_IY))
-    {
-      emit2 ("xor a, a");
-      cost2 (1, 4);
-      pointPairToAop (PAIR_HL, result->aop, 0);
-      emit3 (A_RLD, 0, 0);
-    }
   /* If operand and result are the same we can shift in place.
      However shifting in acc using add is cheaper than shifting
      in place using sla; when shifting by more than 2 shifting in
@@ -11551,16 +11435,11 @@ genRot1 (iCode *ic)
   else if (s == 4 && (aopInReg (left->aop, 0, A_IDX) || aopSame (result->aop, 0, left->aop, 0, 1)) &&
     (result->aop->type == AOP_DIR || result->aop->type == AOP_HL || result->aop->type == AOP_IY) && isPairDead (PAIR_HL, ic))
     {
-      if (!isRegDead (A_IDX, ic))
-        _push (PAIR_AF);
       if (!aopSame (result->aop, 0, left->aop, 0, 1))
         cheapMove (result->aop, 0, ASMOP_A, 0, false);
-      else
-        cheapMove (ASMOP_A, 0, result->aop, 0, true);
       pointPairToAop (PAIR_HL, result->aop, 0);
-      emit3 (A_RRD, 0, 0);
-      if (!isRegDead (A_IDX, ic))
-        _pop (PAIR_AF);
+      emit2 ("swap (hl)");
+      cost2 (1, 3);
     }
   else if ((s == 1 || s == 7) && aopSame (result->aop, 0, left->aop, 0, 1) && ((result->aop->type == AOP_EXSTK) || result->aop->type == AOP_DIR || result->aop->type == AOP_HL || result->aop->type == AOP_IY) && isPairDead (PAIR_HL, ic))
     {
@@ -11729,7 +11608,7 @@ genLeftShift (const iCode *ic)
      e.g. int<<int with value=BA, count=HL, result reusing HL — there is no free
      byte register for the counter. Use IY instead:
      `dec iy` sets Z (16-bit dec sets Z V N), so `dec iy; jr nz` is a valid loop. */
-  else if (!IY_RESERVED && isPairDead (PAIR_IY, ic) &&
+  else if (isPairDead (PAIR_IY, ic) &&
     result->aop->regs[IYL_IDX] < 0 && result->aop->regs[IYH_IDX] < 0 &&
     left->aop->regs[IYL_IDX] < 0 && left->aop->regs[IYH_IDX] < 0)
     {
@@ -11830,6 +11709,7 @@ genLeftShift (const iCode *ic)
         {
           emit2 ("ld iy, !immedword", (unsigned)shiftcount);
           cost2 (4, 14);
+          spillPair (PAIR_IY);
         }
       else
         {
@@ -11978,14 +11858,7 @@ genrshOne (operand *result, operand *left, int shCount, int is_signed, const iCo
 
   bool a_dead = isRegDead (A_IDX, ic);
 
-  if (!is_signed && aopSame (result->aop, 0, left->aop, 0, 1) && shCount == 4 && isPairDead (PAIR_HL, ic) && isRegDead (A_IDX, ic) &&
-    (result->aop->type == AOP_DIR || result->aop->type == AOP_HL || result->aop->type == AOP_IY))
-    {
-      emit3 (A_XOR, ASMOP_A, ASMOP_A);
-      pointPairToAop (PAIR_HL, result->aop, 0);
-      emit3 (A_RRD, 0, 0);
-    }
-  else if (!is_signed && // Shifting in the accumulator is cheap for unsigned operands.
+  if (!is_signed && // Shifting in the accumulator is cheap for unsigned operands.
     (aopInReg (result->aop, 0, A_IDX) ||
     result->aop->type != AOP_REG ||
     (shCount >= 4 + 2 * a_dead || shCount >= 2 * a_dead && aopInReg (left->aop, 0, A_IDX))))
@@ -13337,8 +13210,6 @@ genPointerGet (const iCode *ic)
     }
 
 
-  if ((IY_RESERVED) && requiresHL (result->aop) && size > 1 && result->aop->type != AOP_REG)
-    UNIMPLEMENTED; /* no S1C88 spare pointer under --reserve-iy */
 
   
   if ((left->aop->type == AOP_IMMD || left->aop->type == AOP_LIT && !rightval) && size == 1 && aopInReg (result->aop, 0, A_IDX) && !bit_field)
@@ -14045,9 +13916,6 @@ genPointerSet (iCode *ic)
       goto release;
     }
 
-  if (IY_RESERVED && !(isRegOrLit (right->aop) || right->aop->type == AOP_STK))
-    UNIMPLEMENTED;  /* reserve-regs-iy + a value that needs HL to read: no third pointer
-                       exists — the s19 documented limit */
   if (isPair (result->aop) && isPairDead (getPairId (result->aop), ic) && !(size > 1 && sameRegs (result->aop, right->aop)))
     pairId = getPairId (result->aop);
 
@@ -14556,19 +14424,7 @@ genAssign (const iCode *ic)
       else
         while (size--)
           {
-            const bool hl_free = hl_dead &&
-              (right->aop->regs[L_IDX] <= offset) && (right->aop->regs[H_IDX] <= offset) &&
-              (result->aop->regs[L_IDX] < 0 || result->aop->regs[L_IDX] >= offset) && (result->aop->regs[H_IDX] < 0 || result->aop->regs[H_IDX] >= offset);
-            const bool save_hl = !hl_free && ((IY_RESERVED) && (requiresHL (right->aop) || requiresHL (result->aop)));
-
-            if (save_hl)
-              _push (PAIR_HL);
             cheapMove (result->aop, offset, right->aop, offset, isRegDead (A_IDX, ic));
-            if (save_hl)
-              {
-                _pop (PAIR_HL);
-                spillPair (PAIR_HL);
-              }
             offset++;
           }
     }

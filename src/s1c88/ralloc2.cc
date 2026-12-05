@@ -93,7 +93,7 @@ float default_operand_cost(const operand *o, const assignment &a, unsigned short
                 c -= 0.4f;
               else if(byteregs[0] == REG_L)
                 c -= 0.1f;
-              else if((OPTRALLOC_IY && byteregs[0] == REG_IYL) || byteregs[0] == REG_IYH)
+              else if(byteregs[0] == REG_IYL || byteregs[0] == REG_IYH)
                 c += 0.1f;
             }
           // Spilt.
@@ -216,7 +216,7 @@ assign_cost(const assignment &a, unsigned short int i, const G_t &G, const I_t &
 
       if(byteregs[0] == REG_A)
         c -= 0.4f;
-      else if((OPTRALLOC_IY && byteregs[0] == REG_IYL) || byteregs[0] == REG_IYH)
+      else if(byteregs[0] == REG_IYL || byteregs[0] == REG_IYH)
         c += 0.1f;
     }
 
@@ -247,7 +247,7 @@ assign_cost(const assignment &a, unsigned short int i, const G_t &G, const I_t &
 
       if(byteregs[0] == REG_A)
         c -= 0.4f;
-      else if((OPTRALLOC_IY && byteregs[0] == REG_IYL) || byteregs[0] == REG_IYH)
+      else if(byteregs[0] == REG_IYL || byteregs[0] == REG_IYH)
         c += 0.1f;
     }
 
@@ -645,7 +645,7 @@ static bool Ainst_ok(const assignment &a, unsigned short int i, const G_t &G, co
         ic->op != RETURN &&
         !((ic->op == RIGHT_OP || ic->op == LEFT_OP) &&
           (IS_OP_LITERAL(right) || operand_in_reg(right, REG_A, ia, i, G) || getSize(operandType(IC_RESULT(ic))) == 1 && ia.registers[REG_B][1] < 0)) &&
-        !((ic->op == '=' || ic->op == CAST) && !(IY_RESERVED && POINTER_SET(ic))) &&
+        !(ic->op == '=' || ic->op == CAST) &&
         !(ic->op == '*' && (IS_ITEMP(IC_LEFT(ic)) || IS_OP_LITERAL(IC_LEFT(ic))) && (IS_ITEMP(IC_RIGHT(ic)) || IS_OP_LITERAL(IC_RIGHT(ic)))) &&
         !((ic->op == '-' || ic->op == '+' || ic->op == EQ_OP) && IS_OP_LITERAL(IC_RIGHT(ic))))
         {
@@ -740,7 +740,7 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
     ic->op == '^' || ic->op == '|' || ic->op == BITWISEAND ||
     ic->op == GETBYTE || ic->op == GETWORD ||
     ic->op == ROT && (getSize(operandType(IC_RESULT(ic))) == 1 || operand_in_reg(result, ia, i, G) && IS_OP_LITERAL (IC_RIGHT (ic)) && operandLitValueUll (IC_RIGHT (ic)) * 2 == bitsForType (operandType (IC_LEFT (ic)))) ||
-    !((IY_RESERVED) && (operand_on_stack(result, a, i, G) || operand_on_stack(right, a, i, G))) && (ic->op == '=' && !POINTER_SET (ic) || ic->op == CAST) ||
+    (ic->op == '=' && !POINTER_SET (ic) || ic->op == CAST) ||
     ic->op == RECEIVE || ic->op == SEND ||
     POINTER_SET(ic) && !IS_BITVAR (operandType (result)->next))
     return(true);
@@ -760,12 +760,6 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
 
   
   
-
-  if((IY_RESERVED) && (IS_TRUE_SYMOP(left) && (!IS_PARM(left) || exstk) || IS_TRUE_SYMOP(right) && (!IS_PARM(right) || exstk)))
-    return(false);
-
-  if((IY_RESERVED) && IS_TRUE_SYMOP(result) && getSize(operandType(IC_RESULT(ic))) > 2)
-    return(false);
 
   // __z88dk_fastcall passes parameter in hl
   if(ic->op == PCALL && ic->prev && ic->prev->op == SEND && input_in_HL && IFFUNC_ISZ88DK_FASTCALL(operandType(IC_LEFT(ic))->next))
@@ -827,7 +821,7 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
 
   if(ic->op == LEFT_OP && getSize(operandType(result)) <= 2 && IS_OP_LITERAL (right) && result_only_HL)
     return(true);
-  if((ic->op == LEFT_OP || ic->op == RIGHT_OP) && (getSize(operandType(result)) <= 1 || !IS_TRUE_SYMOP(result) || !(IY_RESERVED)) &&
+  if((ic->op == LEFT_OP || ic->op == RIGHT_OP) &&
      (!exstk ||
       ((!operand_on_stack(left,  a, i, G) || !input_in_HL && result_only_HL) &&
        (!operand_on_stack(right, a, i, G) || !input_in_HL && result_only_HL) &&
@@ -1142,7 +1136,7 @@ static float instruction_cost(const assignment &a, unsigned short int i, const G
   if(!DEinst_ok(a, i, G, I))
     return(std::numeric_limits<float>::infinity());
 
-  if(OPTRALLOC_IY && !IYinst_ok(a, i, G, I))
+  if(!IYinst_ok(a, i, G, I))
     return(std::numeric_limits<float>::infinity());
 
   switch(ic->op)
@@ -1266,9 +1260,8 @@ static bool assignment_hopeless(const assignment &a, unsigned short int i, const
     return(true);
 
   // Can only check for IYinst_ok() in some cases.
-  if(OPTRALLOC_IY &&
-      (ia.registers[REG_IYL][1] >= 0 || ia.registers[REG_IYH][1] >= 0) &&
-      !IYinst_ok(a, i, G, I))
+  if((ia.registers[REG_IYL][1] >= 0 || ia.registers[REG_IYH][1] >= 0) &&
+    !IYinst_ok(a, i, G, I))
     return(true);
 
   return(false);
@@ -1287,7 +1280,7 @@ static void get_best_local_assignment_biased(assignment &a, typename boost::grap
         {
           varset_t::const_iterator vi, vi_end;
           for(vi = ai->local.begin(), vi_end = ai->local.end(); vi != vi_end; ++vi)
-            if(ai->global[*vi] == REG_A || (ai->global[*vi] == REG_H || ai->global[*vi] == REG_L) || OPTRALLOC_IY && (ai->global[*vi] == REG_IYH || ai->global[*vi] == REG_IYL))
+            if(ai->global[*vi] == REG_A || (ai->global[*vi] == REG_H || ai->global[*vi] == REG_L) || ai->global[*vi] == REG_IYH || ai->global[*vi] == REG_IYL)
               goto too_risky;
           ai_best = ai;
         }
@@ -1323,13 +1316,12 @@ static float rough_cost_estimate(const assignment &a, unsigned short int i, cons
     c += 0.02f;
 
   // Using IY is rarely a good choice, so discard the IY-users first when in doubt.
-  if(OPTRALLOC_IY)
-    {
-      varset_t::const_iterator vi, vi_end;
-      for(vi = a.local.begin(), vi_end = a.local.end(); vi != vi_end; ++vi)
-        if(a.global[*vi] == REG_IYL || a.global[*vi] == REG_IYH)
-          c += 2.0f;
-    }
+  {
+    varset_t::const_iterator vi, vi_end;
+    for(vi = a.local.begin(), vi_end = a.local.end(); vi != vi_end; ++vi)
+      if(a.global[*vi] == REG_IYL || a.global[*vi] == REG_IYH)
+        c += 2.0f;
+  }
 
   // An artificial ordering of assignments (the inherited version keyed this on
   // DE being unused, which was always true here; keep the constant terms so the
@@ -1492,7 +1484,7 @@ static bool tree_dec_ralloc(T_t &T, G_t &G, const I_t &I, SI_t &SI)
 template <class G_t>
 static bool omit_frame_ptr(const G_t &G)
 {
-  if(IY_RESERVED || s1c88_opts.noOmitFramePtr)
+  if(s1c88_opts.noOmitFramePtr)
     return(false);
 
   if(options.omitFramePtr)

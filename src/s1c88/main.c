@@ -37,7 +37,6 @@
 #define OPTION_DATA_SEG         "--dataseg"
 #define OPTION_CALLEE_SAVES_BC  "--callee-saves-bc"
 #define OPTION_NO_STD_CRT0      "--no-std-crt0"
-#define OPTION_RESERVE_IY       "--reserve-regs-iy"
 #define OPTION_FRAMEPOINTER     "--fno-omit-frame-pointer"
 #define OPTION_EMIT_EXTERNS     "--emit-externs"
 #define OPTION_LEGACY_BANKING   "--legacy-banking"
@@ -65,7 +64,6 @@ static OPTION _s1c88_options[] = {
   {0, OPTION_CONST_SEG,       &options.const_seg, "<name> use this name for the const segment", CLAT_STRING},
   {0, OPTION_DATA_SEG,        &options.data_seg, "<name> use this name for the data segment", CLAT_STRING},
   {0, OPTION_NO_STD_CRT0,     &options.no_std_crt0, "Do not link default crt0.rel"},
-  {0, OPTION_RESERVE_IY,      &s1c88_opts.reserveIY, "Do not use IY (incompatible with --fomit-frame-pointer)"},
   {0, OPTION_FRAMEPOINTER,    &s1c88_opts.noOmitFramePtr, "Do not omit frame pointer"},
   {0, OPTION_EMIT_EXTERNS,    NULL, "Emit externs list in generated asm"},
   {0, OPTION_LEGACY_BANKING,  &s1c88_opts.legacyBanking, "Use legacy method to call banked functions"},
@@ -417,8 +415,6 @@ _finaliseOptions (void)
 {
   port->mem.default_local_map = data;
   port->mem.default_globl_map = data;
-  /* S1C88: IX/IY are index-only (never byte-allocated), so num_regs stays at
-     A,B,L,H regardless of the --reserve-iy option. */
 
   /* FORCED frame-pointer omission is not supported on the s1c88 port: the
      allocator's own heuristic (ralloc2.cc omit_frame_ptr) already drops the
@@ -511,23 +507,13 @@ static int
 _getRegByName (const char *name)
 {
   if (!strcmp (name, "a"))
-    return 0;
-  if (!strcmp (name, "c"))
-    return 1;
+    return A_IDX;
   if (!strcmp (name, "b"))
-    return 2;
-  if (!strcmp (name, "e"))
-    return 3;
-  if (!strcmp (name, "d"))
-    return 4;
+    return B_IDX;
   if (!strcmp (name, "l"))
-    return 5;
+    return L_IDX;
   if (!strcmp (name, "h"))
-    return 6;
-  if (!strcmp (name, "iyl"))
-    return 7;
-  if (!strcmp (name, "iyh"))
-    return 8;
+    return H_IDX;
   return -1;
 }
 
@@ -583,13 +569,13 @@ _hasNativeMulFor (iCode *ic, sym_link *left, sym_link *right)
          support calls too. */
       else if (!optimize.codeSize && IS_CHAR (left))
         {
-          if (IS_CHAR (right) && !IS_UNSIGNED (right) && getSize (right) == 1)
-            return true;
           if (IS_LITERAL (right))
             {
               double dval = floatFromVal (valFromType (right));
               return (dval >= 1 && dval <= 127);
             }
+          if (IS_CHAR (right) && !IS_UNSIGNED (right) && getSize (right) == 1)
+            return true;
         }
       return false;
     }
