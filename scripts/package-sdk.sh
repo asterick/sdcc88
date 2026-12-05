@@ -108,7 +108,7 @@ cp "${REPO}/examples/hello/hello.c" "${REPO}/examples/hello/Makefile" \
 cat > "${STAGE}/README.md" <<EOF
 # sdcc88 SDK ${VERSION} (${PLATFORM})
 
-A C toolchain for the **Pokémon Mini** (Epson S1C88) — SDCC 4.5.0 retargeted to
+A C toolchain for the **Pokémon Mini** (Epson S1C88) — SDCC with a port for
 the S1C88 core. Built from https://github.com/asterick/sdcc88.
 
 The tree is relocatable — unpack it anywhere, no environment setup needed:
