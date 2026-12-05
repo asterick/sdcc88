@@ -650,15 +650,6 @@ diff -urN a/src/SDCCast.c b/src/SDCCast.c
 diff -urN a/src/SDCCglue.c b/src/SDCCglue.c
 --- a/src/SDCCglue.c
 +++ b/src/SDCCglue.c
-@@ -819,7 +819,7 @@
- static void
- printPointerType (struct dbuf_s *oBuf, const char *name)
- {
--  _printPointerType (oBuf, name, (options.model == MODEL_FLAT24) ? 3 : 2);
-+  _printPointerType (oBuf, name, (options.model == MODEL_FLAT24 || TARGET_IS_S1C88) ? 3 : 2);
-   dbuf_printf (oBuf, "\n");
- }
- 
 @@ -1613,7 +1613,7 @@
            dbuf_printf (oBuf, "\tret #<%s\n", name);
            dbuf_printf (oBuf, "\tret #>%s\n", name);
@@ -668,55 +659,36 @@ diff -urN a/src/SDCCglue.c b/src/SDCCglue.c
          {
            _printPointerType (oBuf, name, size);
            dbuf_printf (oBuf, "\n");
-@@ -1679,11 +1679,22 @@
+@@ -1667,14 +1667,14 @@
+         {
+           dbuf_tprintf (oBuf, "\t!dbs\n", val->name);
+         }
+-      else if (size == FARPTRSIZE || TARGET_Z80_LIKE /* An ugly hack, but so is everything else in this file. Lots of MCS-51 assumptions everywhere. */)
++      else if (size == FARPTRSIZE || TARGET_Z80_LIKE || TARGET_IS_S1C88 /* An ugly hack, but so is everything else in this file. Lots of MCS-51 assumptions everywhere. */)
+         {
+           if (TARGET_PDK_LIKE && !TARGET_IS_PDK16)
+             {
+               dbuf_printf (oBuf, "\tret #<%s\n", val->name);
+               dbuf_printf (oBuf, IN_CODESPACE (SPEC_OCLS (val->etype)) ? "\tret #>(%s + 0x8000)\n" : "\tret #0\n", val->name);
+             }
+-          else if ((TARGET_IS_EZ80 || TARGET_RABBIT_LIKE || TARGET_IS_TLCS90) && IS_FARPTR(type))
++          else if ((TARGET_IS_EZ80 || TARGET_RABBIT_LIKE || TARGET_IS_TLCS90 || TARGET_IS_S1C88) && IS_FARPTR(type))
+             {
                _printPointerType (oBuf, val->name, FARPTRSIZE);
                dbuf_printf (oBuf, "\n");
-             }
--          else if (port->use_dw_for_init)
-+          else if (port->use_dw_for_init && !TARGET_IS_S1C88)
-             dbuf_tprintf (oBuf, "\t!dws\n", val->name);
-           else
-             printPointerType (oBuf, val->name);
-         }
-+      else if (TARGET_IS_S1C88 && size == GPTRSIZE)
-+        {
-+          /* near and generic pointers are plain 16-bit addresses */
-+          if (port->use_dw_for_init)
-+            dbuf_tprintf (oBuf, "\t!dws\n", val->name);
-+          else
-+            {
-+              _printPointerType (oBuf, val->name, size);
-+              dbuf_printf (oBuf, "\n");
-+            }
-+        }
-       else if (size == GPTRSIZE)
+@@ -1905,9 +1905,9 @@
+     {
+       dbuf_tprintf (oBuf, "\t!dbs\n", val->name);
+     }
+-  else if (size == FARPTRSIZE || TARGET_Z80_LIKE /* An ugly hack, but so is everything else in this file. Lots of MCS-51 assumptions everywhere. Like the assumtion that __far pointers are 2 bytes, and generic ones are 3 bytes. For Rabbits it's the opposite. */)
++  else if (size == FARPTRSIZE || TARGET_Z80_LIKE || TARGET_IS_S1C88 /* An ugly hack, but so is everything else in this file. Lots of MCS-51 assumptions everywhere. Like the assumtion that __far pointers are 2 bytes, and generic ones are 3 bytes. For Rabbits it's the opposite. */)
+     {
+-      if ((TARGET_IS_EZ80 || TARGET_RABBIT_LIKE || TARGET_IS_TLCS90) && IS_FARPTR(type))
++      if ((TARGET_IS_EZ80 || TARGET_RABBIT_LIKE || TARGET_IS_TLCS90 || TARGET_IS_S1C88) && IS_FARPTR(type))
          {
-           int type;
-@@ -1912,11 +1923,22 @@
            _printPointerType (oBuf, val->name, FARPTRSIZE);
            dbuf_printf (oBuf, "\n");
-         }
--      else if (port->use_dw_for_init)
-+      else if (port->use_dw_for_init && !TARGET_IS_S1C88)
-         dbuf_tprintf (oBuf, "\t!dws\n", val->name);
-       else
-         printPointerType (oBuf, val->name);
-     }
-+  else if (TARGET_IS_S1C88 && size == GPTRSIZE)
-+    {
-+      /* near and generic pointers are plain 16-bit addresses */
-+      if (port->use_dw_for_init)
-+        dbuf_tprintf (oBuf, "\t!dws\n", val->name);
-+      else
-+        {
-+          _printPointerType (oBuf, val->name, size);
-+          dbuf_printf (oBuf, "\n");
-+        }
-+    }
-   else if (size == GPTRSIZE)
-     {
-       printGPointerType (oBuf, val->name, sym->name,
-@@ -2599,7 +2621,7 @@
+@@ -2599,7 +2599,7 @@
      }
  
    /* copy external ram data */
