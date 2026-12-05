@@ -64,12 +64,12 @@ fi
 #    at configure time and are left out). Only the s1c88 device library is built
 #    (below), so the other ports' libraries are left unconfigured; LIB_TYPE=LIB selects
 #    the plain-text library index, which needs no sdar.
+#    -std=gnu17: parts of SDCC do not compile as C23, the default of recent compilers.
 cd "${SDCC}"
 if [ ! -f config.status ]; then
   echo ">> configure"
   if [ -n "$HOST_WINDOWS" ]; then
-    # MSYS2/MinGW (per the mingw-w64-sdcc PKGBUILD): C23-default gcc breaks sdcc's
-    # `typedef ... bool` (force gnu17); the config header wants the native dir
+    # MSYS2/MinGW (per the mingw-w64-sdcc PKGBUILD): the config header wants the native dir
     # separator; werror trips on mingw-only warnings. -static so the shipped
     # binaries don't depend on the MinGW runtime DLLs (libstdc++/libgcc/winpthread).
     # The ada probe hangs-then-fails under clang (the CLANGARM64 environment) —
@@ -85,7 +85,8 @@ if [ ! -f config.status ]; then
     ./configure \
       --disable-pic14-port --disable-pic16-port \
       --disable-device-lib --disable-ucsim --disable-sdcdb --disable-sdbinutils \
-      --disable-non-free --disable-packihx LIB_TYPE=LIB
+      --disable-non-free --disable-packihx \
+      CFLAGS='-g -O2 -std=gnu17' LIB_TYPE=LIB
   fi
 fi
 
