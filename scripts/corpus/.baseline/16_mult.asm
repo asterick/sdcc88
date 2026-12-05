@@ -2,7 +2,7 @@
 ; File Created by SDCC : free open source ISO C Compiler
 ;--------------------------------------------------------
 	
-	.optsdcc -ms1c88 sdcccall(1)
+	.optsdcc -ms1c88
 ;--------------------------------------------------------
 ; Public variables in this module
 ;--------------------------------------------------------
@@ -29,11 +29,8 @@
 	.globl _mul_lit3
 	.globl _gmc
 	.globl _gmi
-	.globl __mullong
-	.globl __mulint
-;--------------------------------------------------------
-; special function registers
-;--------------------------------------------------------
+	.globl ___mullong
+	.globl ___mulint
 ;--------------------------------------------------------
 ; ram data
 ;--------------------------------------------------------
@@ -47,6 +44,10 @@ _gmc::
 ;--------------------------------------------------------
 	.area _INITIALIZED
 ;--------------------------------------------------------
+; uninitialized external ram data
+;--------------------------------------------------------
+	.area _FARDATA
+;--------------------------------------------------------
 ; absolute external ram data
 ;--------------------------------------------------------
 	.area _DABS (ABS)
@@ -57,6 +58,7 @@ _gmc::
 	.area _GSINIT
 	.area _GSFINAL
 	.area _GSINIT
+	.area _FAR
 ;--------------------------------------------------------
 ; Home
 ;--------------------------------------------------------
@@ -244,10 +246,9 @@ _mul_lit_sc::
 ; Function mul_lit_uc
 ; ---------------------------------
 _mul_lit_uc::
+	ld	b, #0x00
 	ld	l, a
-	ld	h, #0x00
-	ld	a, l
-	ld	b, h
+	ld	h, b
 	add	hl, hl
 	add	hl, ba
 	add	hl, hl
@@ -320,7 +321,7 @@ _mul_cc_keep::
 ; Function mul_ii
 ; ---------------------------------
 _mul_ii::
-	bjump	__mulint
+	bjump	___mulint
 	ret
 ;	---------------------------------
 ; Function mul_ll
@@ -334,7 +335,7 @@ _mul_ll::
 	push	iy
 	ld	iy, 11 (sp)
 	push	iy
-	bcall	__mullong
+	bcall	___mullong
 	pop	iy
 	pop	iy
 	ld	0 (sp), ba

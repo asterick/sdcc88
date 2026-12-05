@@ -14,8 +14,8 @@
 # so dispatch runs exactly as on hardware.  main() returns 42 iff the ISR fired.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDCC="${REPO}/build/sdcc-4.5.0"
-SDCCBIN="${SDCC}/src/sdcc"; SDAS="${SDCC}/bin/sdas88"; SDLD="${SDCC}/bin/sdldz80"
+SDCC="${REPO}/build/sdcc"
+SDCCBIN="${SDCC}/src/sdcc"; SDAS="${SDCC}/bin/sdas88"; SDLD="${SDCC}/bin/sdld88"
 RUNNER="${REPO}/build/emu/runner"; LIBDIR="${SDCC}/share/sdcc/lib/s1c88"
 export PATH="${SDCC}/bin:${PATH}"
 [ -x "${SDCC}/bin/romgen" ] || "${REPO}/scripts/build-romgen.sh" >/dev/null

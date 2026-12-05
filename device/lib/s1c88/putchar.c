@@ -1,20 +1,34 @@
 /*-------------------------------------------------------------------------
-   putchar.c - default character output for the s1c88 (Pokemon Mini)
+   putchar.c - default character output for the Pokemon Mini
 
-   printf()/vprintf() output one character at a time through putchar().  The
-   Pokemon Mini has no text console, so the default sends each byte to the
-   minimon emulator's debug-console mailbox (DEBUG_OUT in <pm.h>, RAM 0x1FF8);
-   storing there prints the character on the host.
+   Copyright (C) 2026, Bryon Vandiver
 
-   This is a STANDALONE library module: a program that defines its own putchar()
-   (for example, drawing glyphs to the LCD through the PRC) overrides this one —
-   the linker resolves the reference from the user's object and never pulls this
-   default in.  (Not a weak symbol: the s1c88 toolchain has no weak symbols; the
-   override works through ordinary archive member selection.)
+   This library is free software; you can redistribute it and/or modify it
+   under the terms of the GNU General Public License as published by the
+   Free Software Foundation; either version 2, or (at your option) any
+   later version.
 
-   Addressed by literal because the runtime library is compiled without the
-   target's <pm.h> on the include path; the address mirrors <pm.h>'s DEBUG_OUT.
+   This library is distributed in the hope that it will be useful,
+   but WITHOUT ANY WARRANTY; without even the implied warranty of
+   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+   GNU General Public License for more details.
+
+   You should have received a copy of the GNU General Public License
+   along with this library; see the file COPYING. If not, write to the
+   Free Software Foundation, 51 Franklin Street, Fifth Floor, Boston,
+   MA 02110-1301, USA.
+
+   As a special exception, if you link this library with other files,
+   some of which are compiled with SDCC, to produce an executable,
+   this library does not by itself cause the resulting executable to
+   be covered by the GNU General Public License. This exception does
+   not however invalidate any other reasons why the executable file
+   might be covered by the GNU General Public License.
 -------------------------------------------------------------------------*/
+
+/* Writes the character to the emulator debug console at 0x1FF8 (DEBUG_OUT
+   in <pm.h>).  The hardware has no text console; a program that defines its
+   own putchar() replaces this library member. */
 
 int
 putchar (int c)

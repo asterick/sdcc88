@@ -12,7 +12,7 @@
 # Exits 0 iff the file assembles with no errors.
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDAS="${REPO}/build/sdcc-4.5.0/bin/sdas88"
+SDAS="${REPO}/build/sdcc/bin/sdas88"
 ASM="${1:-/tmp/sdcc88-smoke.asm}"
 
 [ -x "$SDAS" ] || { echo "!! sdas88 not built — run: scripts/build-sdas.sh as88" >&2; exit 2; }

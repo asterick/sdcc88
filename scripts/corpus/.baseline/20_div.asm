@@ -2,7 +2,7 @@
 ; File Created by SDCC : free open source ISO C Compiler
 ;--------------------------------------------------------
 	
-	.optsdcc -ms1c88 sdcccall(1)
+	.optsdcc -ms1c88
 ;--------------------------------------------------------
 ; Public variables in this module
 ;--------------------------------------------------------
@@ -42,13 +42,10 @@
 	.globl _gdu
 	.globl _gdr
 	.globl _gdq
-	.globl __divulong
-	.globl __moduint
-	.globl __divuint
-	.globl __divsint
-;--------------------------------------------------------
-; special function registers
-;--------------------------------------------------------
+	.globl ___divulong
+	.globl ___moduint
+	.globl ___divuint
+	.globl ___divsint
 ;--------------------------------------------------------
 ; ram data
 ;--------------------------------------------------------
@@ -72,6 +69,10 @@ _gsr::
 ;--------------------------------------------------------
 	.area _INITIALIZED
 ;--------------------------------------------------------
+; uninitialized external ram data
+;--------------------------------------------------------
+	.area _FARDATA
+;--------------------------------------------------------
 ; absolute external ram data
 ;--------------------------------------------------------
 	.area _DABS (ABS)
@@ -82,6 +83,7 @@ _gsr::
 	.area _GSINIT
 	.area _GSFINAL
 	.area _GSINIT
+	.area _FAR
 ;--------------------------------------------------------
 ; Home
 ;--------------------------------------------------------
@@ -747,24 +749,24 @@ _div_s10::
 	sbc	a, a
 	ld	hl, #0x000a
 	ex	a, b
-	bjump	__divsint
+	bjump	___divsint
 ;	---------------------------------
 ; Function div_ii
 ; ---------------------------------
 _div_ii::
-	bjump	__divsint
+	bjump	___divsint
 	ret
 ;	---------------------------------
 ; Function div_uu16v
 ; ---------------------------------
 _div_uu16v::
-	bjump	__divuint
+	bjump	___divuint
 	ret
 ;	---------------------------------
 ; Function mod_uu16v
 ; ---------------------------------
 _mod_uu16v::
-	bjump	__moduint
+	bjump	___moduint
 	ret
 ;	---------------------------------
 ; Function div_ull
@@ -778,7 +780,7 @@ _div_ull::
 	push	iy
 	ld	iy, 11 (sp)
 	push	iy
-	bcall	__divulong
+	bcall	___divulong
 	pop	iy
 	pop	iy
 	ld	0 (sp), ba

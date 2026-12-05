@@ -6,12 +6,12 @@
 # romgen converts the sdld88 Intel-HEX output into a flat Pokémon Mini .min ROM, or
 # (with a .minx output) the MINX debug container; minxdump validates and dumps that
 # container. Both are plain C programs (no Python dependency in the shipped toolchain)
-# and install next to sdas88/sdldz80 so the whole pipeline is self-contained.
+# and install next to sdas88/sdld88 so the whole pipeline is self-contained.
 #
 #   scripts/build-romgen.sh
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDCC="${REPO}/build/sdcc-4.5.0"
+SDCC="${REPO}/build/sdcc"
 
 mkdir -p "${SDCC}/bin"
 CC="${CC:-cc}"

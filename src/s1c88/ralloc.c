@@ -1,30 +1,22 @@
 /** @name S1C88 register allocation functions.
     @author Michael Hope
 
-    Note: much of this is ripped straight from Sandeep's mcs51 code.
-
     This code maps the virtual symbols and code onto the real
     hardware.  It allocates based on usage and how long the variable
     lives into registers or temporary memory on the stack.
 
-    On the S1C88 hl and ix and a are reserved for the code generator,
-    leaving bc and de for allocation.  iy is unusable due to currently
-    as it's only addressable as a pair.  The extra register pressure
-    from reserving hl is made up for by how much easier the sub
-    operations become.  You could swap hl for iy if the undocumented
-    iyl/iyh instructions are available.
+    The byte registers a, b, l and h are allocated; ix is the frame
+    pointer and iy is left to the code generator.
 
-    The stack frame is the common ix-bp style.  Basically:
+    The stack frame:
 
-    ix+4+n:     param 1
-    ix+4:       param 0
-    ix+2:       return address
+    ix+5+n:     param 1
+    ix+5:       param 0
+    ix+2:       return address (3 bytes)
     ix+0:       calling functions ix
     ix-n:       local variables
     ...
     sp:         end of local variables
-
-    There is currently no support for bit spaces or banked functions.
 
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License as
@@ -89,28 +81,27 @@ static struct
 } _G;
 
 reg_info s1c88_regs[] = {
-  /* Array position MUST equal the *_IDX ordinal: regsS1C88[idx] and the Boost
-     allocator both index by it.  Order matches ralloc.h — the four allocatable
-     byte GPRs A,B,L,H, then IYL/IYH (never allocated; ASMOP_IY's byte-wise
-     representation), then the carry. */
+  /* The array position must equal the *_IDX ordinal.  Only a, b, l and h
+     are allocated; the two bytes of iy only mark where an asmop keeps a
+     value that is in iy. */
   {REG_GPR, A_IDX, "a", 1},
   {REG_GPR, B_IDX, "b", 1},
   {REG_GPR, L_IDX, "l", 1},
   {REG_GPR, H_IDX, "h", 1},
-  {REG_GPR, IYL_IDX, "iyl", 1},
-  {REG_GPR, IYH_IDX, "iyh", 1},
-  {REG_CND, CND_IDX, "c", 1}
+  {REG_GPR, IY_BYTE0_IDX, "iy", 1},
+  {REG_GPR, IY_BYTE1_IDX, "iy", 1},
+  {REG_CND, CND_IDX, "cnd", 1}
 };
 
 reg_info *regsS1C88;
 
-/** Number of usable registers (all but C) */
+/** Number of usable registers (all but the condition register) */
 #define S1C88_MAX_REGS ((sizeof (s1c88_regs) / sizeof (s1c88_regs[0]))-1)
 
 void s1c88SpillThis (symbol *);
 static void freeAllRegs ();
 
-/** Returns pointer to register wit index number
+/** Returns pointer to register with index number
  */
 reg_info *
 s1c88_regWithIdx (int idx)
@@ -126,7 +117,7 @@ s1c88_regWithIdx (int idx)
     }
 
   wassertl (0, "s1c88_regWithIdx not found");
-  exit (1);
+  return NULL;
 }
 
 /** Frees a register.
@@ -139,56 +130,6 @@ freeReg (reg_info *reg)
   D (D_ALLOC, ("freeReg: freed %p\n", reg));
 }
 
-/** noOverLap - will iterate through the list looking for over lap
- */
-static int
-noOverLap (set *itmpStack, symbol *fsym)
-{
-  symbol *sym;
-
-  for (sym = setFirstItem (itmpStack); sym; sym = setNextItem (itmpStack))
-    {
-      if (bitVectBitValue (sym->clashes, fsym->key))
-        return 0;
-#if 0
-      // if sym starts before (or on) our end point
-      // and ends after (or on) our start point,
-      // it is an overlap.
-      if (sym->liveFrom <= fsym->liveTo && sym->liveTo >= fsym->liveFrom)
-        {
-          return 0;
-        }
-#endif
-    }
-  return 1;
-}
-
-/*-----------------------------------------------------------------*/
-/* isFree - will return 1 if the a free spil location is found     */
-/*-----------------------------------------------------------------*/
-DEFSETFUNC (s1c88_isFree)
-{
-  symbol *sym = item;
-  V_ARG (symbol **, sloc);
-  V_ARG (symbol *, fsym);
-
-  /* if already found */
-  if (*sloc)
-    return 0;
-
-  /* if it is free && and the itmp assigned to
-     this does not have any overlapping live ranges
-     with the one currently being assigned and
-     the size can be accommodated  */
-  if (sym->isFree && noOverLap (sym->usl.itmpStack, fsym) && getSize (sym->type) >= getSize (fsym->type))
-    {
-      *sloc = sym;
-      return 1;
-    }
-
-  return 0;
-}
-
 /*-----------------------------------------------------------------*/
 /* createStackSpil - create a location on the stack to spil        */
 /*-----------------------------------------------------------------*/
@@ -199,23 +140,6 @@ createStackSpil (symbol *sym)
   struct dbuf_s dbuf;
 
   D (D_ALLOC, ("createStackSpil: for sym %p (%s)\n", sym, sym->name));
-
-  /* first go try and find a free one that is already
-     existing on the stack */
-  if (applyToSet (_G.stackSpil, s1c88_isFree, &sloc, sym) && USE_OLDSALLOC)
-    {
-      /* found a free one : just update & return */
-      sym->usl.spillLoc = sloc;
-      sym->stackSpil = 1;
-      sloc->isFree = 0;
-      addSetHead (&sloc->usl.itmpStack, sym);
-      D (D_ALLOC, ("createStackSpil: found existing\n"));
-      return sym;
-    }
-
-  /* could not then have to create one , this is the hard part
-     we need to allocate this on the stack : this is really a
-     hack!! but cannot think of anything better at this time */
 
   dbuf_init (&dbuf, 128);
   dbuf_printf (&dbuf, "sloc%d", _G.slocNum++);
@@ -274,7 +198,7 @@ s1c88SpillThis (symbol * sym)
   /* if this is rematerializable or has a spillLocation
      we are okay, else we need to create a spillLocation
      for it */
-  if (!(sym->remat || sym->usl.spillLoc) || (sym->usl.spillLoc && !sym->usl.spillLoc->onStack)) // the port currently only supports on-stack spill locations in code generation.
+  if (!(sym->remat || sym->usl.spillLoc) || (sym->usl.spillLoc && !sym->usl.spillLoc->onStack)) // code generation only supports on-stack spill locations.
     createStackSpil (sym);
   else
     D (D_ALLOC, ("Already has spilllocation %p, %s\n", sym->usl.spillLoc, sym->usl.spillLoc->name));
@@ -327,7 +251,6 @@ deassignLRs (iCode *ic, eBBlock *ebp)
 
   for (sym = hTabFirstItem (liveRanges, &k); sym; sym = hTabNextItem (liveRanges, &k))
     {
-
       symbol *psym = NULL;
       /* if it does not end here */
       if (sym->liveTo > ic->seq)
@@ -426,7 +349,7 @@ s1c88_rUmaskForOp_internal (const operand * op)
       if (!(sym->regs[j]) || sym->regs[j]->rIdx < 0 || sym->regs[j]->rIdx > CND_IDX)
         {
           werror (E_INTERNAL_ERROR, __FILE__, __LINE__, "s1c88_rUmaskForOp_internal: Register not found");
-          exit (0);
+          continue;
         }
       rumask = bitVectSetBit (rumask, sym->regs[j]->rIdx);
     }
@@ -447,7 +370,6 @@ s1c88_regsUsedIniCode (iCode * ic)
 {
   bitVect *rmask = newBitVect (S1C88_MAX_REGS);
 
-  /* of all other cases */
   if (IC_LEFT (ic))
     rmask = bitVectUnion (rmask, s1c88_rUmaskForOp_internal (IC_LEFT (ic)));
 
@@ -522,15 +444,12 @@ regTypeNum (void)
               fprintf (stderr, "\n");
             }
 
-          /* determine the type of register required */
-          /* Always general purpose */
+          /* always general purpose */
           sym->regType = REG_GPR;
         }
       else
         {
-          /* for the first run we don't provide */
-          /* registers for true symbols we will */
-          /* see how things go                  */
+          /* true symbols get no registers */
           D (D_ALLOC, ("regTypeNum: #2 setting num of %p to 0\n", sym));
           sym->nRegs = 0;
         }
@@ -578,12 +497,11 @@ packRegsForAssign (iCode * ic, eBBlock * ebp)
   if (IS_SYMOP (IC_RESULT (ic)) && SPEC_ADDRSPACE (OP_SYMBOL (IC_RESULT (ic))->etype))
     return 0;
 
-  /* find the definition of iTempNN scanning backwards if we find a
-     a use of the true symbol in before we find the definition then
-     we cannot */
+  /* find the definition of iTempNN scanning backwards; give up if a
+     use of the true symbol comes before the definition */
   for (dic = ic->prev; dic; dic = dic->prev)
     {
-      /* PENDING: Don't pack across function calls. */
+      /* Don't pack across function calls. */
       if (dic->op == CALL || dic->op == PCALL || dic->op == INLINEASM || dic->op == CRITICAL || dic->op == ENDCRITICAL)
         {
           dic = NULL;
@@ -658,7 +576,7 @@ packRegsForAssign (iCode * ic, eBBlock * ebp)
         }
     }
 
-  /* Keep assignment if it is an sfr write  - not all of code generation can deal with result in sfr */
+  /* Keep the assignment if it is an sfr write: shifts cannot take an sfr result */
   if (IC_RESULT (ic) && IS_TRUE_SYMOP (IC_RESULT (ic)) && SPEC_OCLS (OP_SYMBOL (IC_RESULT (ic))->etype) && IN_REGSP (SPEC_OCLS (OP_SYMBOL (IC_RESULT (ic))->etype)) &&
     (dic->op == LEFT_OP || dic->op == RIGHT_OP))
     return 0;
@@ -686,14 +604,13 @@ packRegsForAssign (iCode * ic, eBBlock * ebp)
     }
 
   remiCodeFromeBBlock (ebp, ic);
-  // PENDING: Check vs mcs51
   bitVectUnSetBit (OP_SYMBOL (IC_RESULT (ic))->defs, ic->key);
   hTabDeleteItem (&iCodehTab, ic->key, ic, DELETE_ITEM, NULL);
   OP_DEFS (IC_RESULT (dic)) = bitVectSetBit (OP_DEFS (IC_RESULT (dic)), dic->key);
   return 1;
 }
 
-/** Scanning backwards looks for first assig found.
+/** Scanning backwards, looks for the first assignment to op.
  */
 iCode *
 s1c88_findAssignToSym (operand * op, iCode * ic)
@@ -702,12 +619,9 @@ s1c88_findAssignToSym (operand * op, iCode * ic)
 
   for (dic = ic->prev; dic; dic = dic->prev)
     {
-
       /* if definition by assignment */
       if (dic->op == '=' && !POINTER_SET (dic) && IC_RESULT (dic)->key == op->key)
-        /*      &&  IS_TRUE_SYMOP(IC_RIGHT(dic)) */
         {
-
           /* we are interested only if defined in far space */
           /* or in stack space in case of + & - */
 
@@ -726,7 +640,6 @@ s1c88_findAssignToSym (operand * op, iCode * ic)
              as one of the three operands */
           if ((ic->op == '+' || ic->op == '-') && OP_SYMBOL (IC_RIGHT (dic))->onStack)
             {
-
               if (IC_RESULT (ic)->key != IC_RIGHT (dic)->key &&
                   IC_LEFT (ic)->key != IC_RIGHT (dic)->key && IC_RIGHT (ic)->key != IC_RIGHT (dic)->key)
                 return NULL;
@@ -760,7 +673,6 @@ s1c88_findAssignToSym (operand * op, iCode * ic)
 
   return dic;
 
-
 }
 
 /** Will reduce some registers for single use.
@@ -771,15 +683,14 @@ packRegsForOneuse (iCode * ic, operand * op, eBBlock * ebp)
   bitVect *uses;
   iCode *dic, *sic;
 
-  // PENDING: Disable
   D (D_ALLOC, ("packRegsForOneUse: running on ic %p\n", ic));
 
   /* if returning a literal then do nothing */
   if (!IS_SYMOP (op))
     return NULL;
 
-  /* only upto 2 bytes since we cannot predict
-     the usage of b, & acc */
+  /* only up to 2 bytes since we cannot predict
+     the usage of a and b */
   if (getSize (operandType (op)) > 2)
     return NULL;
 
@@ -828,7 +739,7 @@ packRegsForOneuse (iCode * ic, operand * op, eBBlock * ebp)
       return NULL;
     }
 
-  /* if pointer set then make sure the pointer is one byte */
+  /* the definition must not be a pointer access */
   if (POINTER_SET (dic))
     return NULL;
 
@@ -844,8 +755,7 @@ packRegsForOneuse (iCode * ic, operand * op, eBBlock * ebp)
       /* if there is an intervening function call then no */
       if (dic->op == CALL || dic->op == PCALL)
         return NULL;
-      /* if pointer set then make sure the pointer
-         is one byte */
+      /* nor an intervening pointer access */
       if (POINTER_SET (dic))
         return NULL;
 
@@ -866,11 +776,9 @@ packRegsForOneuse (iCode * ic, operand * op, eBBlock * ebp)
         }
     }
 
-  /* Fixes #2646174, but there might be a better way */
   if (ic->op == SEND)
     return NULL;
 
-  /* Fixes #2982135, but there might be a better way */
   if (ic->op == RETURN)
     return NULL;
 
@@ -879,26 +787,13 @@ packRegsForOneuse (iCode * ic, operand * op, eBBlock * ebp)
 }
 
 /*-----------------------------------------------------------------*/
-/* isBitwiseOptimizable - requirements of JEAN LOUIS VERN          */
+/* isBitwiseOptimizable - bitwise operation with a literal operand */
 /*-----------------------------------------------------------------*/
 static bool
 isBitwiseOptimizable (iCode * ic)
 {
   sym_link *rtype = getSpec (operandType (IC_RIGHT (ic)));
 
-  /* bitwise operations are considered optimizable
-     under the following conditions (Jean-Louis VERN)
-
-     x & lit
-     bit & bit
-     bit & x
-     bit ^ bit
-     bit ^ x
-     x   ^ lit
-     x   | lit
-     bit | bit
-     bit | x
-   */
   if (IS_LITERAL (rtype))
     return TRUE;
   return FALSE;
@@ -914,7 +809,7 @@ packRegisters (eBBlock * ebp)
 
   D (D_ALLOC, ("packRegisters: entered.\n"));
 
-  while (1 && !DISABLE_PACK_ASSIGN)
+  while (!DISABLE_PACK_ASSIGN)
     {
       change = 0;
       /* look for assignments of the form */
@@ -935,7 +830,6 @@ packRegisters (eBBlock * ebp)
     {
       D (D_ALLOC, ("packRegisters: looping on ic %p\n", ic));
 
-      /* Safe: address of a true sym is always constant. */
       /* if this is an itemp & result of a address of a true sym
          then mark this as rematerialisable   */
       if (ic->op == ADDRESS_OF &&
@@ -947,7 +841,6 @@ packRegisters (eBBlock * ebp)
           OP_SYMBOL (IC_RESULT (ic))->usl.spillLoc = NULL;
         }
 
-      /* Safe: just propagates the remat flag */
       /* if straight assignment then carry remat flag if this is the
          only definition */
       if (ic->op == '=' && !POINTER_SET (ic) && IS_SYMOP (IC_RIGHT (ic)) && OP_SYMBOL (IC_RIGHT (ic))->remat &&
@@ -1001,23 +894,19 @@ packRegisters (eBBlock * ebp)
           bitVectnBitsOn (OP_USES (IC_RESULT (ic))) == 1 &&
           isOperandEqual (IC_RESULT (ic), IC_COND (ic->next)) && OP_SYMBOL (IC_RESULT (ic))->liveTo <= ic->next->seq)
         {
-
           OP_SYMBOL (IC_RESULT (ic))->regType = REG_CND;
           continue;
         }
 
-      /* some cases the redundant moves can
-         can be eliminated for return statements */
+      /* in some cases the redundant moves can
+         be eliminated for return statements */
       if (ic->op == RETURN || ic->op == SEND)
         {
           packRegsForOneuse (ic, IC_LEFT (ic), ebp);
         }
 
-      /* if pointer set & left has a size more than
-         one and right is not in far space */
+      /* if pointer set through a pointer wider than one byte */
       if (!DISABLE_PACK_ONE_USE && POINTER_SET (ic) && IS_SYMOP (IC_RESULT (ic)) &&
-          /* MLH: no such thing.
-             !isOperandInFarSpace(IC_RIGHT(ic)) && */
           !OP_SYMBOL (IC_RESULT (ic))->remat &&
           !IS_OP_RUONLY (IC_RIGHT (ic)) && getSize (aggrToPtr (operandType (IC_RESULT (ic)), FALSE)) > 1)
         {
@@ -1026,8 +915,6 @@ packRegisters (eBBlock * ebp)
 
       /* if pointer get */
       if (!DISABLE_PACK_ONE_USE && POINTER_GET (ic) && IS_SYMOP (IC_LEFT (ic)) &&
-          /* MLH: dont have far space
-             !isOperandInFarSpace(IC_RESULT(ic))&& */
           !OP_SYMBOL (IC_LEFT (ic))->remat &&
           !IS_OP_RUONLY (IC_RESULT (ic)) && getSize (aggrToPtr (operandType (IC_LEFT (ic)), FALSE)) > 1)
         {
@@ -1061,15 +948,8 @@ joinPushes (iCode * lic)
 
       /* Find call */
       for(fic = uic; fic->op == IPUSH; fic = fic->next);
-      if (ic->op != CALL && fic->op != PCALL)
+      if (fic->op != CALL && fic->op != PCALL)
         continue;
-      {
-        sym_link *dtype = operandType (IC_LEFT (fic));
-        sym_link *ftype = IS_FUNCPTR (dtype) ? dtype->next : dtype;
-        if (IFFUNC_ISSMALLC (ftype)) /* SmallC calling convention pushes 8-bit values as 16 bit */
-          continue;
-      }
-
       /* Both literals? */
       if (!IS_OP_LITERAL (IC_LEFT (ic)) || !IS_OP_LITERAL (IC_LEFT (uic)))
         continue;
@@ -1103,16 +983,14 @@ joinPushes (iCode * lic)
   return lic;
 }
 
-/** Serially allocate registers to the variables.
-    This was the main register allocation function.  It is called after
-    packing.
-    In the new register allocator it only serves to mark variables for the new register allocator.
+/** Mark the variables the register allocator is to place; spill the
+    ones it cannot handle.  Called after packing.
  */
 static void
 serialRegMark (eBBlock ** ebbs, int count)
 {
   int i;
-  short int max_alloc_bytes = SHRT_MAX; // Byte limit. Set this to a low value to pass only few variables to the register allocator. This can be useful for debugging.
+  short int max_alloc_bytes = SHRT_MAX; // Byte limit on what is passed to the register allocator; lower it for debugging.
 
   /* for all blocks */
   for (i = 0; i < count; i++)
@@ -1156,7 +1034,7 @@ serialRegMark (eBBlock ** ebbs, int count)
                 }
 
               /* if it does not need or is spilt
-                 or is already assigned to registers (or marked for the new allocator)
+                 or is already assigned to registers (or marked for the allocator)
                  or will not live beyond this instructions */
               if (!sym->nRegs ||
                   sym->isspilt || bitVectBitValue (_G.regAssigned, sym->key) || sym->for_newralloc || (sym->liveTo <= ic->seq && (sym->nRegs <= 4 || ic->op != CALL && ic->op != PCALL)))
@@ -1176,13 +1054,13 @@ serialRegMark (eBBlock ** ebbs, int count)
                   continue;
                 }
 
-              if (sym->usl.spillLoc && !sym->usl.spillLoc->_isparm && !USE_OLDSALLOC) // I have no idea where these spill locations come from. Sometime two symbols even have the same spill location, whic tends to mess up stack allocation. Those that come from previous iterations in this loop would be okay, but those from outside are a problem.
+              if (sym->usl.spillLoc && !sym->usl.spillLoc->_isparm) // Drop inherited spill locations: two symbols may share one, which breaks stack allocation.
                 {
                   sym->usl.spillLoc = 0;
                   sym->isspilt = false;
                 }
 
-              if (sym->nRegs > 4) /* TODO. Change this once we can allocate bigger variables (but still spill when its a big return value). Also change in ralloc2.cc, operand_on-stack in that case*/
+              if (sym->nRegs > 4) /* Variables wider than 4 bytes always live on the stack. */
                 {
                   D (D_ALLOC, ("Spilling %s (too large)\n", sym->name));
                   sym->for_newralloc = 0;
@@ -1196,7 +1074,6 @@ serialRegMark (eBBlock ** ebbs, int count)
               else if (!sym->for_newralloc)
                 {
                   s1c88SpillThis (sym);
-                  printf ("Spilt %s due to byte limit.\n", sym->name);
                 }
             }
         }
@@ -1231,7 +1108,165 @@ S1C88RegFix (eBBlock ** ebbs, int count)
 }
 
 /*-----------------------------------------------------------------*/
-/* Register allocator                                          */
+/* isFarObject - operand is a non-aggregate object declared __far  */
+/*-----------------------------------------------------------------*/
+static bool
+isFarObject (const operand *op)
+{
+  if (!IS_TRUE_SYMOP (op))
+    return false;
+
+  sym_link *type = operandType (op);
+
+  return !IS_FUNC (type) && !IS_AGGREGATE (type) && SPEC_SCLS (getSpec (type)) == S_XDATA;
+}
+
+/*-----------------------------------------------------------------*/
+/* farObjectAddress - insert "ptr = &op" before ip                 */
+/*-----------------------------------------------------------------*/
+static operand *
+farObjectAddress (eBBlock *ebp, iCode *ip, operand *op)
+{
+  sym_link *ptype = newLink (DECLARATOR);
+  DCL_TYPE (ptype) = FPOINTER;
+  ptype->next = copyLinkChain (operandType (op));
+
+  iCode *ic = newiCode (ADDRESS_OF, operandFromOperand (op), operandFromLit (0));
+  IC_RESULT (ic) = newiTempOperand (ptype, 1);
+  IC_RESULT (ic)->isaddr = 0;
+  OP_DEFS (IC_RESULT (ic)) = bitVectSetBit (OP_DEFS (IC_RESULT (ic)), ic->key);
+  if (ebp->sch == ip)
+    ebp->sch = ic;
+  addiCodeToeBBlock (ebp, ic, ip);
+
+  return IC_RESULT (ic);
+}
+
+/*-----------------------------------------------------------------*/
+/* farObjectValue - a temporary of the type of far object op       */
+/*-----------------------------------------------------------------*/
+static operand *
+farObjectValue (const operand *op)
+{
+  operand *tmp = newiTempOperand (operandType (op), 0);
+  sym_link *etype = getSpec (operandType (tmp));
+
+  SPEC_OCLS (etype) = NULL;
+  SPEC_CONST (etype) = 0;
+  SPEC_VOLATILE (etype) = 0;
+
+  return tmp;
+}
+
+/*-----------------------------------------------------------------*/
+/* readFarObject - replace the use *use in ic by a temporary       */
+/*                 loaded through a far pointer                    */
+/*-----------------------------------------------------------------*/
+static void
+readFarObject (eBBlock *ebp, iCode *ic, operand **use)
+{
+  operand *value = farObjectValue (*use);
+  operand *ptr = operandFromOperand (farObjectAddress (ebp, ic, *use));
+  ptr->isaddr = 1;
+
+  iCode *get = newiCode (GET_VALUE_AT_ADDRESS, ptr, operandFromLit (0));
+  IC_RESULT (get) = value;
+  OP_USES (ptr) = bitVectSetBit (OP_USES (ptr), get->key);
+  OP_DEFS (value) = bitVectSetBit (OP_DEFS (value), get->key);
+  OP_USES (value) = bitVectSetBit (OP_USES (value), ic->key);
+  addiCodeToeBBlock (ebp, get, ic);
+
+  *use = operandFromOperand (value);
+}
+
+/*-----------------------------------------------------------------*/
+/* writeFarObject - let ic store into a temporary, which is then   */
+/*                  written through a far pointer                  */
+/*-----------------------------------------------------------------*/
+static void
+writeFarObject (eBBlock *ebp, iCode *ic)
+{
+  operand *obj = IC_RESULT (ic);
+  operand *value = farObjectValue (obj);
+
+  iCode *set = newiCode ('=', NULL, operandFromOperand (value));
+  set->filename = ic->filename;
+  set->lineno = ic->lineno;
+  set->eBBlockNum = ic->eBBlockNum;
+  set->prev = ic;
+  set->next = ic->next;
+  if (ic->next)
+    ic->next->prev = set;
+  ic->next = set;
+  if (ebp->ech == ic)
+    ebp->ech = set;
+
+  operand *ptr = operandFromOperand (farObjectAddress (ebp, set, obj));
+  ptr->isaddr = 1;
+  IC_RESULT (set) = ptr;
+  IC_RESULT (ic) = value;
+  OP_USES (ptr) = bitVectSetBit (OP_USES (ptr), set->key);
+  OP_DEFS (value) = bitVectSetBit (OP_DEFS (value), ic->key);
+  OP_USES (value) = bitVectSetBit (OP_USES (value), set->key);
+}
+
+/*-----------------------------------------------------------------*/
+/* accessFarObjectsByPointer - objects in the __far space are not  */
+/* in the page direct addressing reaches; access them like *(&obj) */
+/*-----------------------------------------------------------------*/
+static void
+accessFarObjectsByPointer (eBBlock **ebbs, int count)
+{
+  for (int i = 0; i < count; i++)
+    for (iCode *ic = ebbs[i]->sch; ic; ic = ic->next)
+      {
+        if (SKIP_IC2 (ic) || ic->op == ADDRESS_OF)
+          continue;
+
+        if (ic->op == IFX)
+          {
+            if (isFarObject (IC_COND (ic)))
+              readFarObject (ebbs[i], ic, &IC_COND (ic));
+            continue;
+          }
+        if (ic->op == JUMPTABLE)
+          {
+            if (isFarObject (IC_JTCOND (ic)))
+              readFarObject (ebbs[i], ic, &IC_JTCOND (ic));
+            continue;
+          }
+
+        /* A plain copy becomes the pointer access itself. */
+        if (ic->op == '=' && !POINTER_SET (ic) && isFarObject (IC_RESULT (ic)) && !isFarObject (IC_RIGHT (ic)))
+          {
+            operand *ptr = operandFromOperand (farObjectAddress (ebbs[i], ic, IC_RESULT (ic)));
+            ptr->isaddr = 1;
+            IC_RESULT (ic) = ptr;
+            OP_USES (ptr) = bitVectSetBit (OP_USES (ptr), ic->key);
+            continue;
+          }
+        if (ic->op == '=' && !POINTER_SET (ic) && isFarObject (IC_RIGHT (ic)) && IS_ITEMP (IC_RESULT (ic)))
+          {
+            operand *ptr = operandFromOperand (farObjectAddress (ebbs[i], ic, IC_RIGHT (ic)));
+            ptr->isaddr = 1;
+            ic->op = GET_VALUE_AT_ADDRESS;
+            IC_LEFT (ic) = ptr;
+            IC_RIGHT (ic) = operandFromLit (0);
+            OP_USES (ptr) = bitVectSetBit (OP_USES (ptr), ic->key);
+            continue;
+          }
+
+        if (isFarObject (IC_LEFT (ic)))
+          readFarObject (ebbs[i], ic, &IC_LEFT (ic));
+        if (isFarObject (IC_RIGHT (ic)))
+          readFarObject (ebbs[i], ic, &IC_RIGHT (ic));
+        if (!POINTER_SET (ic) && isFarObject (IC_RESULT (ic)))
+          writeFarObject (ebbs[i], ic);
+      }
+}
+
+/*-----------------------------------------------------------------*/
+/* s1c88_ralloc - register allocator                               */
 /*-----------------------------------------------------------------*/
 void
 s1c88_ralloc (ebbIndex *ebbi)
@@ -1249,6 +1284,9 @@ s1c88_ralloc (ebbIndex *ebbi)
 
   _G.nRegs = S1C88_MAX_REGS;
 
+  accessFarObjectsByPointer (ebbs, count);
+  recomputeLiveRanges (ebbs, count, FALSE);
+
   /* change assignments this will remove some
      live ranges reducing some register pressure */
   for (i = 0; i < count; i++)
@@ -1265,12 +1303,12 @@ s1c88_ralloc (ebbIndex *ebbi)
      registers & the type of registers required for each */
   regTypeNum ();
 
-  /* Mark variables for assignment by the new allocator */
+  /* Mark variables for assignment by the allocator */
   serialRegMark (ebbs, count);
 
   joinPushes (iCodeLabelOptimize(iCodeFromeBBlock (ebbs, count)));
 
-  /* The new register allocator invokes its magic */
+  /* Assign registers */
   ic = s1c88_ralloc2_cc (ebbi);
 
   if (options.dump_i_code)

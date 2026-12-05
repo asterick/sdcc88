@@ -2,7 +2,7 @@
 ; File Created by SDCC : free open source ISO C Compiler
 ;--------------------------------------------------------
 	
-	.optsdcc -ms1c88 sdcccall(1)
+	.optsdcc -ms1c88
 ;--------------------------------------------------------
 ; Public variables in this module
 ;--------------------------------------------------------
@@ -11,10 +11,7 @@
 	.globl _matrix
 	.globl _fsm
 	.globl _state
-	.globl __mulint
-;--------------------------------------------------------
-; special function registers
-;--------------------------------------------------------
+	.globl ___mulint
 ;--------------------------------------------------------
 ; ram data
 ;--------------------------------------------------------
@@ -26,6 +23,10 @@ _state::
 ;--------------------------------------------------------
 	.area _INITIALIZED
 ;--------------------------------------------------------
+; uninitialized external ram data
+;--------------------------------------------------------
+	.area _FARDATA
+;--------------------------------------------------------
 ; absolute external ram data
 ;--------------------------------------------------------
 	.area _DABS (ABS)
@@ -36,6 +37,7 @@ _state::
 	.area _GSINIT
 	.area _GSFINAL
 	.area _GSINIT
+	.area _FAR
 ;--------------------------------------------------------
 ; Home
 ;--------------------------------------------------------
@@ -117,7 +119,7 @@ _matrix::
 	xor	a, a
 	ld	-4 (ix), a
 	ld	-3 (ix), a
-00114$:
+00120$:
 	ld	a, -4 (ix)
 	ld	b, #0x00
 	sla	a
@@ -151,7 +153,7 @@ _matrix::
 	ld	l, a
 	ld	a, -8 (ix)
 	ld	b, -7 (ix)
-	bcall	__mulint
+	bcall	___mulint
 	add	a, -6 (ix)
 	ld	-6 (ix), a
 	ld	a, b
@@ -168,7 +170,7 @@ _matrix::
 	ld	-4 (ix), a
 	ld	hl, 14 (sp)
 	cp	hl, #0x0004
-	jrs	C, 00114$
+	jrs	C, 00120$
 	ld	a, -6 (ix)
 	ld	b, -5 (ix)
 	ld	sp, ix
@@ -210,10 +212,10 @@ _crc::
 	ld	a, -4 (ix)
 	xor	a, b
 	ld	-6 (ix), a
-	ld	a, -3 (ix)
-	ld	-5 (ix), a
 	pop	sc
 	pop	a
+	ld	a, -3 (ix)
+	ld	-5 (ix), a
 	ld	a, -6 (ix)
 	ld	-4 (ix), a
 	ld	a, -5 (ix)

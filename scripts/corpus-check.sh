@@ -19,7 +19,7 @@
 #   TAP=1 scripts/corpus-check.sh      # emit TAP body lines (for scripts/run-tests.sh)
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDCC="${REPO}/build/sdcc-4.5.0"
+SDCC="${REPO}/build/sdcc"
 SDCCBIN="${SDCC}/src/sdcc"
 CORPUS="${REPO}/scripts/corpus"
 BASE="${CORPUS}/.baseline"
@@ -34,9 +34,7 @@ if [ -n "${EMU_NO_BUILD:-}" ]; then
   note ">> reuse existing build (EMU_NO_BUILD)"
 else
   note ">> overlay + build"
-  cp "${REPO}"/src/s1c88/*.c "${REPO}"/src/s1c88/*.h "${REPO}"/src/s1c88/*.cc \
-     "${REPO}"/src/s1c88/*.i "${REPO}"/src/s1c88/peeph*.def \
-     "${REPO}"/src/s1c88/Makefile.in "${SDCC}/src/s1c88/"
+  ( . "${REPO}/scripts/port-tree.sh"; overlay_port )
   if ! make -C "${SDCC}/src" > /tmp/sdcc88-build.log 2>&1; then
     echo "!! BUILD FAILED:" >&2; grep -iE "error:|Error [0-9]+" /tmp/sdcc88-build.log | head -20 >&2; exit 1
   fi
@@ -48,7 +46,7 @@ fi
 # ("(Linux)" / "(Mac OS X)"), which would make every baseline host-specific.
 # Strip \r too: on Windows the mingw CRT writes the .asm in text mode (CRLF) —
 # line-ending noise, not codegen.
-normalize() { grep -vE '^\s*\.module|^;\(null\)|^; Version 4\.5\.0' "$1" | tr -d '\r'; }
+normalize() { grep -vE '^\s*\.module|^;\(null\)|^; Version ' "$1" | tr -d '\r'; }
 
 compile() { # $1 = src .c ; $2 = dest normalized asm
   # --c1mode has no preprocessor: strip comments/directives with the host cpp first (-P = no line markers).
@@ -91,7 +89,9 @@ for f in "${CORPUS}"/*.c; do
   # sdas88 validation (errors only)
   ne="$("${REPO}/scripts/validate-s1c88.sh" "$cur" 2>/dev/null | sed -nE 's/.*assembler errors  : ([0-9]+).*/\1/p')"
   ne="${ne:-?}"
-  [ "$ne" != "0" ] && [ "$ne" != "?" ] && aserr=$((aserr+1))
+  # '?' = the validator produced no "assembler errors" line (sdas88 missing or
+  # broken) — that is a failure, not a pass (it used to print GREEN).
+  [ "$ne" != "0" ] && aserr=$((aserr+1))
   if [ -n "$TAP" ]; then
     # a corpus case is ok iff byte-identical to the baseline AND assembles 0 errors
     if [ "$isdiff" -eq 0 ] && [ "$ne" = "0" ]; then

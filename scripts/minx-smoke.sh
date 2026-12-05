@@ -10,12 +10,12 @@
 #   scripts/minx-smoke.sh
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDCC="${REPO}/build/sdcc-4.5.0"
+SDCC="${REPO}/build/sdcc"
 SDCCBIN="${SDCC}/src/sdcc"
 [ -x "$SDCCBIN" ] || { echo "!! build the compiler first (./build.sh)" >&2; exit 2; }
 [ -x "${SDCC}/bin/sdcpp" ] || { echo "!! sdcpp missing (./build.sh builds it)" >&2; exit 2; }
 [ -x "${SDCC}/bin/romgen" ] && [ -x "${SDCC}/bin/minxdump" ] || "${REPO}/scripts/build-romgen.sh" >/dev/null
-export PATH="${SDCC}/bin:${PATH}"   # the driver finds sdcpp/sdas88/sdldz80 via PATH
+export PATH="${SDCC}/bin:${PATH}"   # the driver finds sdcpp/sdas88/sdld88 via PATH
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 cat > "$tmp/game.c" <<'EOF'

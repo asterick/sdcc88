@@ -45,26 +45,25 @@ the extraction note at the bottom.)
 
 ## sdcc88 backend decisions
 
-This folder holds reference + design docs (how the compiler and processor work). Project state lives in
-`../../CLAUDE.md` (overview + conventions); the end-user guide is
-[building-roms.md](building-roms.md).
+This folder holds reference + design docs (how the compiler and processor work). The project overview
+and status are in `../../README.md`; the end-user guide is [building-roms.md](building-roms.md).
 
-- [abi-decision.md](abi-decision.md) — **authoritative design**: the base-port choice (clone of SDCC's
-  **z80** port), the target S1C88 C ABI / z80→s1c88 register mapping, the argument ABI, Task #9 `__far`
-  pointers, Native DIV, and the MAXIMUM-mode call model.
-- [sdas88-retarget.md](sdas88-retarget.md) — retargeting the **sdas** assembler backend to real S1C88
-  (the `sdas/as88/` files); **status: complete** (full ISA, byte-verified), doubles as the codegen validator.
-- [banked-branch.md](banked-branch.md) — the `bcall`/`bjump` (`CALL`/`JUMP`) pseudo-instructions: auto
-  short/long form + auto `ld nb,#bank` code-bank switch, resolved by the linker via a rewrite relocation
-  (the `R_J11` model). **Status: works end-to-end** — assemble→link→`romgen` builds a multi-bank ROM.
+- [abi-decision.md](abi-decision.md) — **authoritative design**: how the port sits in SDCC, the register
+  model, the C ABI and argument passing, `__far` pointers and the EP=0 invariant, native DIV, and the
+  MAXIMUM-mode call model.
+- [sdas88-retarget.md](sdas88-retarget.md) — the **sdas88** assembler backend (`sdas/as88/`): structure,
+  instruction classes, and the branch displacement convention. Doubles as the codegen validator.
+- [banked-branch.md](banked-branch.md) — the `bcall`/`bjump` pseudo-instructions: short/long form and the
+  `ld nb,#bank` code-bank switch, resolved by the linker (`sdld88`), which removes the switch where it is
+  not needed.
 - [minx-format.md](minx-format.md) — the **MINX container** (`.minx`), `romgen`'s second output format: a
   chunk-tree binary with the ROM as sparse segments, symbols, the global line table, function extents,
   the type graph + variable locations, and embedded source text — built for a debugging emulator with no
   filesystem access and no text parsing.
 
-## ABI quick-reference (for the SDCC retarget)
+## Epson ABI quick-reference
 
-From [c-compiler.md](c-compiler.md) — the official S1C88 C ABI, useful as a model for the sdcc88 backend:
+From [c-compiler.md](c-compiler.md) — the official S1C88 C ABI:
 
 - **Endianness:** little-endian. **Sizes:** `char` 1, `short`/`int` 2, `long` 4, `float`/`double` 4
   (single precision). `_near` pointer = 2 bytes (16-bit), `_far` pointer = 3 bytes (24-bit).
@@ -76,7 +75,8 @@ From [c-compiler.md](c-compiler.md) — the official S1C88 C ABI, useful as a mo
 - **Convention:** caller-saves; stack grows down (≤ 64 K); interrupt functions save all clobbered
   registers and return via `RETE`.
 
-> sdcc88 does **not** have to match the Epson ABI — but it's the reference design for an S1C88 C ABI.
+> This is the Epson compiler's ABI, the reference design. sdcc88's own ABI differs in places (argument
+> registers, far-pointer arguments, struct returns) — see [abi-decision.md](abi-decision.md).
 
 ## Regenerating the text extraction
 

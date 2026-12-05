@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# rom-smoke.sh — end-to-end banked toolchain test: assemble (sdas88) -> link (sdldz80) -> romgen ->
+# rom-smoke.sh — end-to-end banked toolchain test: assemble (sdas88) -> link (sdld88) -> romgen ->
 # flat .min, and verify a multi-bank program's auto-banked bcall + physical placement.
 # Also packs the same link into the MINX debug container (romgen's second output format,
 # docs/s1c88/minx-format.md) and verifies its structure, CRCs, symtab, and that the ROM
@@ -13,9 +13,9 @@
 # romgen maps those to physical: bank0 logic; bankN -> N*0x8000 + (logic & 0x7FFF).
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDCC="${REPO}/build/sdcc-4.5.0"
-SDAS="${SDCC}/bin/sdas88"; SDLD="${SDCC}/bin/sdldz80"
-[ -x "$SDAS" ] && [ -x "$SDLD" ] || { echo "!! build sdas88 + sdldz80 first" >&2; exit 2; }
+SDCC="${REPO}/build/sdcc"
+SDAS="${SDCC}/bin/sdas88"; SDLD="${SDCC}/bin/sdld88"
+[ -x "$SDAS" ] && [ -x "$SDLD" ] || { echo "!! build sdas88 + sdld88 first" >&2; exit 2; }
 [ -x "${SDCC}/bin/romgen" ] || "${REPO}/scripts/build-romgen.sh" >/dev/null
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -55,7 +55,7 @@ EOF
 # _FAR is __far data: located at its PHYSICAL address (bank 3 = phys 0x18000..),
 # declared to romgen with --far so it bypasses the (bank<<16)|logic code mapping.
 # -j/-m also emit r.noi/r.map, the sidecars the MINX leg below rolls up
-"$SDLD" -nwxjmi -b _HOME=0x2100 -b _CODE_1=0x18000 -b _CODE_2=0x28000 -b _FAR=0x18800 "$tmp/r.ihx" "$tmp/r.rel" >/dev/null 2>&1 \
+"$SDLD" -nwxjmi -a _HOME=0x2100 -a _CODE_1=0x18000 -a _CODE_2=0x28000 -a _FAR=0x18800 "$tmp/r.ihx" "$tmp/r.rel" >/dev/null 2>&1 \
   || { echo "FAIL: link"; exit 1; }
 "${SDCC}/bin/romgen" "$tmp/r.ihx" "$tmp/r.min" --far=0x18800-0x18fff || { echo "FAIL: romgen"; exit 1; }
 

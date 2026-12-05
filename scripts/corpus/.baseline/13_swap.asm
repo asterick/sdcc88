@@ -2,7 +2,7 @@
 ; File Created by SDCC : free open source ISO C Compiler
 ;--------------------------------------------------------
 	
-	.optsdcc -ms1c88 sdcccall(1)
+	.optsdcc -ms1c88
 ;--------------------------------------------------------
 ; Public variables in this module
 ;--------------------------------------------------------
@@ -18,9 +18,6 @@
 	.globl _gi2
 	.globl _gi1
 	.globl ___mulsint2slong
-;--------------------------------------------------------
-; special function registers
-;--------------------------------------------------------
 ;--------------------------------------------------------
 ; ram data
 ;--------------------------------------------------------
@@ -38,6 +35,10 @@ _gl2::
 ;--------------------------------------------------------
 	.area _INITIALIZED
 ;--------------------------------------------------------
+; uninitialized external ram data
+;--------------------------------------------------------
+	.area _FARDATA
+;--------------------------------------------------------
 ; absolute external ram data
 ;--------------------------------------------------------
 	.area _DABS (ABS)
@@ -48,6 +49,7 @@ _gl2::
 	.area _GSINIT
 	.area _GSFINAL
 	.area _GSINIT
+	.area _FAR
 ;--------------------------------------------------------
 ; Home
 ;--------------------------------------------------------
@@ -190,17 +192,13 @@ _combine::
 	ex	a, b
 	ld	8 (sp), hl
 	ld	l, a
-	rlc	a
-	sbc	a, a
-	ld	h, a
 	ld	-8 (ix), b
 	ld	-7 (ix), l
 	xor	a, a
 	ld	-10 (ix), a
 	ld	-9 (ix), a
-	ld	b, -2 (ix)
-	ld	a, -1 (ix)
-	ex	a, b
+	ld	a, -2 (ix)
+	ld	b, -1 (ix)
 	or	a, -10 (ix)
 	ld	-6 (ix), a
 	ld	a, b
@@ -223,16 +221,14 @@ _hilo::
 	push	ix
 	ld	ix,sp
 	push	hl
-	ex	a, b
 	ld	0 (sp), hl
+	add	a, -2 (ix)
 	ld	l, a
 	ld	a, b
-	add	a, -2 (ix)
+	adc	a, -1 (ix)
 	ld	h, a
 	ld	a, l
-	adc	a, -1 (ix)
-	ld	b, a
-	ld	a, h
+	ld	b, h
 	ld	sp, ix
 	pop	ix
 	ret
@@ -253,7 +249,6 @@ _multi::
 	ld	hl, iy
 	ld	-6 (ix), l
 	ld	-5 (ix), h
-	ld	iy, hl
 	pop	hl
 	ld	a, -2 (ix)
 	ld	hl, #_gi1

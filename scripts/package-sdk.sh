@@ -7,10 +7,10 @@
 # (linux-x64, darwin-arm64, ...). The layout is the standard
 # SDCC install shape, which the driver resolves relative to its own binary
 # (path(argv0)/../share/sdcc/{include,lib} for headers+runtime, path(argv0)
-# first when spawning sdcpp/sdas88/sdldz80), so the unpacked tree works from
+# first when spawning sdcpp/sdas88/sdld88), so the unpacked tree works from
 # any directory with no environment setup:
 #
-#   bin/        sdcc sdcpp sdas88 sdldz80 romgen minxdump   (real binaries, stripped —
+#   bin/        sdcc sdcpp sdas88 sdld88 romgen minxdump   (real binaries, stripped —
 #               the build tree's bin/sdcc + bin/sdcpp are configure-generated
 #               wrappers with the absolute build path baked in, so we copy the
 #               real driver from src/ and the real cpp from support/cpp/gcc/)
@@ -35,7 +35,7 @@
 #   SDK_VERSION=v1.0 scripts/package-sdk.sh
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDCC="${REPO}/build/sdcc-4.5.0"
+SDCC="${REPO}/build/sdcc"
 
 # --- prereqs: the full SDK (lazy component builds are fast no-ops once built) ---
 [ -x "${SDCC}/src/sdcc" ] || { echo "!! sdcc not built — run ./build.sh" >&2; exit 2; }
@@ -75,7 +75,7 @@ mkdir -p "${STAGE}/bin" "${STAGE}/docs" "${STAGE}/examples/hello"
 cp "${SDCC}/src/sdcc${EXE}"             "${STAGE}/bin/sdcc${EXE}"
 cp "${SDCC}/support/cpp/gcc/cpp${EXE}"  "${STAGE}/bin/sdcpp${EXE}"
 cp "${SDCC}/bin/sdas88${EXE}"           "${STAGE}/bin/sdas88${EXE}"
-cp "${SDCC}/bin/sdldz80${EXE}"          "${STAGE}/bin/sdldz80${EXE}"
+cp "${SDCC}/bin/sdld88${EXE}"          "${STAGE}/bin/sdld88${EXE}"
 cp "${SDCC}/bin/romgen${EXE}"           "${STAGE}/bin/romgen${EXE}"
 cp "${SDCC}/bin/minxdump${EXE}"         "${STAGE}/bin/minxdump${EXE}"
 
@@ -108,7 +108,7 @@ cp "${REPO}/examples/hello/hello.c" "${REPO}/examples/hello/Makefile" \
 cat > "${STAGE}/README.md" <<EOF
 # sdcc88 SDK ${VERSION} (${PLATFORM})
 
-A C toolchain for the **Pokémon Mini** (Epson S1C88) — SDCC 4.5.0 retargeted to
+A C toolchain for the **Pokémon Mini** (Epson S1C88) — SDCC with a port for
 the S1C88 core. Built from https://github.com/asterick/sdcc88.
 
 The tree is relocatable — unpack it anywhere, no environment setup needed:

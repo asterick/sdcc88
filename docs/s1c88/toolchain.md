@@ -66,11 +66,19 @@ file suffix and invoking the stages in order — analogous to `gcc` driving `cpp
 
 ## Relationship to this project (sdcc88)
 
-- **Decided (2026-05-31): sdcc88 targets SDCC's own `sdas`/`sdld`** (its in-tree ASxxxx fork), not the
-  Epson `as88`/`lk88`/`lc88` chain. sdcc88 already emits sdas-dialect assembly; we **add an S1C88 backend
-  to `sdas`** — `build/sdcc-4.5.0/sdas/as88/` (binary `sdas88`), modeled on `sdas/asz80/`. That `sdas88`
-  doubles as the **codegen validator** (assemble emitted `.asm` as-is). See
-  [`abi-decision.md`](abi-decision.md) → "Toolchain & validator". (Note: our `sdas88` ≠ Epson `as88`; the
-  `sdas` prefix disambiguates.)
+- sdcc88 does **not** use the Epson `as88`/`lk88`/`lc88` chain. Its binary handoff is SDCC's own
+  `sdas`/`sdld` (the in-tree ASxxxx assembler and linker) with an S1C88 target:
+
+  | Stage | Tool | Input → Output |
+  |-------|------|----------------|
+  | Preprocess + compile | `sdcc -ms1c88` (runs `sdcpp`) | `.c` → `.asm` (sdas dialect) |
+  | Assemble | `sdas88` | `.asm` → `.rel` |
+  | Link | `sdld88` (areas placed with `-a AREA=addr`) | `.rel` + `crt0.rel` + `s1c88.lib` → `.ihx` (Intel-HEX), `.map` |
+  | Pack | `romgen` | `.ihx` → `.min` ROM or `.minx` debug container |
+
+  `sdcc -ms1c88 game.c -o game.ihx` runs the first three stages. See
+  [`abi-decision.md`](abi-decision.md) → "Toolchain", [`sdas88-retarget.md`](sdas88-retarget.md) and
+  [`banked-branch.md`](banked-branch.md). (Our `sdas88` ≠ Epson `as88`; the `sdas` prefix
+  disambiguates.)
 - The **Epson chain** (`as88`/`lk88`/`lc88`, IEEE-695/S-record) and these docs remain the **authoritative
-  ISA/ABI reference**, but are no longer the build target.
+  ISA/ABI reference**.

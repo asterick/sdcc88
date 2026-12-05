@@ -1,0 +1,1003 @@
+diff -urN a/Makefile.common.in b/Makefile.common.in
+--- a/Makefile.common.in
++++ b/Makefile.common.in
+@@ -74,6 +74,7 @@
+ OPT_DISABLE_HUC6280     = @OPT_DISABLE_HUC6280@
+ OPT_DISABLE_F8          = @OPT_DISABLE_F8@
+ OPT_DISABLE_F8L         = @OPT_DISABLE_F8L@
++OPT_DISABLE_S1C88       = @OPT_DISABLE_S1C88@
+ 
+ OPT_ENABLE_DOC          = @OPT_ENABLE_DOC@
+ 
+diff -urN a/Makefile.in b/Makefile.in
+--- a/Makefile.in
++++ b/Makefile.in
+@@ -92,6 +92,11 @@
+ SDCC_LD        += sdcc-ldf8
+ endif
+ 
++ifeq ($(OPT_DISABLE_S1C88), 0)
++SDCC_AS        += sdas/as88
++SDCC_LD        += sdcc-ld88
++endif
++
+ 
+ ifeq ($(OPT_DISABLE_UCSIM), 0)
+ TARGETS        += sdcc-misc
+diff -urN a/configure.ac b/configure.ac
+--- a/configure.ac
++++ b/configure.ac
+@@ -748,6 +748,7 @@
+ AC_DO_PORT(huc6280,  mos6502,HUC6280,  [Excludes the HUC6280 port])
+ AC_DO_PORT(f8,       f8,     F8,       [Excludes the f8 port])
+ AC_DO_PORT(f8l,      f8,     F8L,      [Excludes the f8l port])
++AC_DO_PORT(s1c88,    s1c88,  S1C88,    [Excludes the S1C88 port])
+ 
+ # Example for a port disabled by default, in case all the above are enabled by default:
+ ####AC_DO_PORT_ENABLER(avr,   avr,   AVR,   [Includes the AVR port (disabled by default)])
+@@ -942,6 +943,12 @@
+   test $OPT_DISABLE_DEVICE_LIB = 0 && AC_CONFIG_FILES([device/lib/f8l/Makefile])
+ fi
+ 
++if test $OPT_DISABLE_S1C88 = 0; then
++  AC_CONFIG_FILES([src/s1c88/Makefile
++                   sdas/as88/Makefile])
++  test $OPT_DISABLE_DEVICE_LIB = 0 && AC_CONFIG_FILES([device/lib/s1c88/Makefile])
++fi
++
+ test $OPT_DISABLE_DEVICE_LIB = 0 && AC_CONFIG_FILES([device/lib/Makefile])
+ test $OPT_DISABLE_DEVICE_LIB = 0 && test $OPT_DISABLE_NON_FREE = 0 && AC_CONFIG_FILES([device/non-free/lib/Makefile])
+ 
+@@ -1043,6 +1050,7 @@
+     huc6280             ${enable_huc6280_port}
+     f8                  ${enable_f8_port}
+     f8l                 ${enable_f8l_port}
++    s1c88               ${enable_s1c88_port}
+ 
+   Disable non-free lib: ${OPT_DISABLE_NON_FREE}
+   Disable packihx:      ${OPT_DISABLE_PACKIHX}
+diff -urN a/device/include/Makefile.in b/device/include/Makefile.in
+--- a/device/include/Makefile.in
++++ b/device/include/Makefile.in
+@@ -47,7 +47,7 @@
+ # ----------------------------------------------------
+ install: all installdirs
+ 	$(CP) -r $(srcdir)/asm $(srcdir)/*.h $(sdcc_includedir)
+-	for target in mcs51 ds390 pic14 pic16 z80 hc08 stm8; \
++	for target in mcs51 ds390 pic14 pic16 z80 hc08 stm8 s1c88; \
+ 	do \
+ 	  if [ "`grep $${target} $(top_builddir)/ports.build`" = "$${target}" ]; \
+ 	  then \
+diff -urN a/device/include/math.h b/device/include/math.h
+--- a/device/include/math.h
++++ b/device/include/math.h
+@@ -64,7 +64,7 @@
+ /* Functions on the z80 and related are always reentrant and so the "reentrant" */
+ /* keyword is not defined. */
+ #undef _NEAR
+-#if defined(__SDCC_z80) || defined(__SDCC_z180) || defined(__SDCC_r2k) || defined(__SDCC_r2ka) || defined(__SDCC_r3ka) || defined(__SDCC_r4k) || defined(__SDCC_r5k) || defined(__SDCC_r6k) || defined(__SDCC_tlcs90) || defined(__SDCC_sm83) || defined(__SDCC_ez80) || defined(__SDCC_z80n) || defined(__SDCC_r800) || defined(__SDCC_stm8) || defined(__SDCC_f8) || defined(__SDCC_f8l)
++#if defined(__SDCC_z80) || defined(__SDCC_z180) || defined(__SDCC_r2k) || defined(__SDCC_r2ka) || defined(__SDCC_r3ka) || defined(__SDCC_r4k) || defined(__SDCC_r5k) || defined(__SDCC_r6k) || defined(__SDCC_tlcs90) || defined(__SDCC_sm83) || defined(__SDCC_ez80) || defined(__SDCC_z80n) || defined(__SDCC_r800) || defined(__SDCC_stm8) || defined(__SDCC_f8) || defined(__SDCC_f8l) || defined(__SDCC_s1c88)
+ #define _FLOAT_FUNC_REENTRANT
+ #define _NEAR
+ #elif (defined(__SDCC_mos6502) || defined(__SDCC_mos65c02) || defined(__SDCC_huc6280) || defined(__SDCC_s08) || defined(__SDCC_hc08)) && !defined(__SDCC_STACK_AUTO)
+diff -urN a/device/include/sdcc-lib.h b/device/include/sdcc-lib.h
+--- a/device/include/sdcc-lib.h
++++ b/device/include/sdcc-lib.h
+@@ -60,6 +60,9 @@
+ #elif defined(__SDCC_f8) || defined(__SDCC_f8l)
+ #include <asm/f8/features.h>
+ 
++#elif defined(__SDCC_s1c88)
++#include <asm/s1c88/features.h>
++
+ #else
+ /* PENDING */
+ #include <asm/default/features.h>
+diff -urN a/device/include/setjmp.h b/device/include/setjmp.h
+--- a/device/include/setjmp.h
++++ b/device/include/setjmp.h
+@@ -55,6 +55,8 @@
+ typedef unsigned char jmp_buf[6]; /* 2 for the stack pointer, 2 for the return address, 2 for the frame pointer. */
+ #elif defined (__SDCC_ds390) || defined (__SDCC_stm8) && defined (__SDCC_MODEL_LARGE)
+ typedef unsigned char jmp_buf[5]; /* 2 for the stack pointer, 3 for the return address. */
++#elif defined (__SDCC_s1c88)
++typedef unsigned char jmp_buf[7]; /* 2 for the stack pointer, 3 for the return address, 2 for the frame pointer. */
+ #elif defined (__SDCC_stm8) || defined (__SDCC_sm83) || defined (__SDCC_hc08) || defined (__SDCC_s08) || defined (__SDCC_f8) || defined (__SDCC_f8l)
+ typedef unsigned char jmp_buf[4]; /* 2 for the stack pointer, 2 for the return address. */
+ #elif defined (__SDCC_pdk13) || defined (__SDCC_pdk14) || defined (__SDCC_pdk15) || defined(__SDCC_mos6502) || defined(__SDCC_mos65c02) || defined(__SDCC_huc6280)
+diff -urN a/device/include/stdarg.h b/device/include/stdarg.h
+--- a/device/include/stdarg.h
++++ b/device/include/stdarg.h
+@@ -30,7 +30,7 @@
+ #ifndef __STDC_VERSION_STDARG_H__
+ #define __STDC_VERSION_STDARG_H__ __STDC_VERSION__
+ 
+-#if defined(__SDCC_z80) || defined(__SDCC_z180) || defined(__SDCC_r2k) || defined(__SDCC_r2ka) || defined(__SDCC_r3ka) || defined(__SDCC_r4k) || defined(__SDCC_r5k) || defined(__SDCC_r6k) || defined(__SDCC_tlcs90) || defined (__SDCC_ez80) || defined (__SDCC_z80n) || defined(__SDCC_sm83) || defined(__SDCC_r800) || defined(__SDCC_hc08) || defined(__SDCC_s08) || defined(__SDCC_mos6502) || defined(__SDCC_mos65c02) || defined(__SDCC_huc6280) || defined(__SDCC_stm8) || defined(__SDCC_pic16) || defined(__SDCC_f8) || defined(__SDCC_f8l)
++#if defined(__SDCC_z80) || defined(__SDCC_z180) || defined(__SDCC_r2k) || defined(__SDCC_r2ka) || defined(__SDCC_r3ka) || defined(__SDCC_r4k) || defined(__SDCC_r5k) || defined(__SDCC_r6k) || defined(__SDCC_tlcs90) || defined (__SDCC_ez80) || defined (__SDCC_z80n) || defined(__SDCC_sm83) || defined(__SDCC_r800) || defined(__SDCC_hc08) || defined(__SDCC_s08) || defined(__SDCC_mos6502) || defined(__SDCC_mos65c02) || defined(__SDCC_huc6280) || defined(__SDCC_stm8) || defined(__SDCC_pic16) || defined(__SDCC_f8) || defined(__SDCC_f8l) || defined(__SDCC_s1c88)
+ 
+ typedef unsigned char *va_list;
+ #define va_start(marker, ...) do {marker = __va_start;} while (0)
+diff -urN a/device/lib/Makefile.in b/device/lib/Makefile.in
+--- a/device/lib/Makefile.in
++++ b/device/lib/Makefile.in
+@@ -89,6 +89,7 @@
+ OPT_DISABLE_HUC6280  = @OPT_DISABLE_HUC6280@
+ OPT_DISABLE_F8       = @OPT_DISABLE_F8@
+ OPT_DISABLE_F8L      = @OPT_DISABLE_F8L@
++OPT_DISABLE_S1C88    = @OPT_DISABLE_S1C88@
+ 
+ OEXT            = .rel
+ 
+@@ -221,6 +222,10 @@
+ TARGETS        += model-f8l
+ endif
+ 
++ifeq ($(OPT_DISABLE_S1C88), 0)
++TARGETS        += model-s1c88
++endif
++
+ # Compiling entire program or any subproject
+ # ------------------------------------------
+ all:
+@@ -466,6 +471,11 @@
+ 	  $(MAKE) MODELFLAGS="-mf8l" PORT=f8l objects; \
+ 	fi
+ 
++model-s1c88:
++	if grep '^s1c88$$' $(top_builddir)/ports.build > /dev/null; then \
++	  $(MAKE) MODELFLAGS="-ms1c88" PORT=s1c88 objects || exit 1; \
++	fi
++
+ model-pic16:
+ 	if grep '^pic16$$' $(top_builddir)/ports.build > /dev/null; then \
+ 	  $(MAKE) MODELFLAGS="-mpic16" PORT=pic16 objects; \
+diff -urN a/device/lib/ports.mk b/device/lib/ports.mk
+--- a/device/lib/ports.mk
++++ b/device/lib/ports.mk
+@@ -25,6 +25,7 @@
+   r6ksmall \
+   r800 \
+   s08 \
++  s1c88 \
+   sm83 \
+   stm8-medium \
+   stm8-large \
+diff -urN a/sdas/asxxsrc/asout.c b/sdas/asxxsrc/asout.c
+--- a/sdas/asxxsrc/asout.c
++++ b/sdas/asxxsrc/asout.c
+@@ -586,7 +586,7 @@
+ 			}
+ 		} else {
+ 			if ((i == 1) && (!is_sdas()
+-				|| !(is_sdas_target_8051_like() || is_sdas_target_stm8() || is_sdas_target_rab()))) {
++				|| !(is_sdas_target_8051_like() || is_sdas_target_stm8() || is_sdas_target_rab() || is_sdas_target_s1c88()))) {
+ 				r |= R_BYTE | R_BYTX | esp->e_rlcf;
+ 				if (r & R_MSB) {
+ 					out_lb(hibyte(esp->e_addr),r|R_RELOC|R_HIGH);
+@@ -722,7 +722,7 @@
+ 			}
+ 			if (oflag) {
+ 				if (!is_sdas() 
+-					|| !(is_sdas_target_8051_like() || is_sdas_target_stm8() || is_sdas_target_rab())) {
++					|| !(is_sdas_target_8051_like() || is_sdas_target_stm8() || is_sdas_target_rab() || is_sdas_target_s1c88())) {
+ 					outchk(2, 4);
+ 					out_txb(2, esp->e_addr);
+ 					if (esp->e_flag) {
+@@ -764,6 +764,69 @@
+ 	dot.s_addr += 2;
+ }
+ 
++/*)Function	void	outr1be(esp, r)
++ *
++ *		expr *	esp		pointer to expr structure
++ *		int	r		relocation mode
++ *
++ *	The function outr1be() processes 1 byte of generated code
++ *	whose relocation mode r is an extended (escaped) mode.  The
++ *	byte occupies a single position in the T line; a constant
++ *	expression is output as bits 16-23 of its value.
++ *
++ *	local variables:
++ *		int	n		symbol/area reference number
++ *
++ *	global variables:
++ *		sym	dot		defined as sym[0]
++ *		int	oflag		-o, generate relocatable output flag
++ *		int	pass		assembler pass number
++ *		char *	txtp		Pointer to T Line Values
++ *
++ *	functions called:
++ *		void	outchk()	asout.c
++ *		void	out_lb()	asout.c
++ *		void	out_lxb()	asout.c
++ *		void	out_rw()	asout.c
++ *		void	out_txb()	asout.c
++ *		void	write_rmode()	asout.c
++ *
++ *	side effects:
++ *		The current assembly address is incremented by 1.
++ */
++
++void
++outr1be(struct expr *esp, int r)
++{
++	int n;
++
++	if (pass == 2) {
++		if (esp->e_flag == 0 && esp->e_base.e_ap == NULL) {
++			out_lxb(1, esp->e_addr >> 16, 0);
++			if (oflag) {
++				outchk(1, 0);
++				out_txb(1, esp->e_addr >> 16);
++			}
++		} else {
++			r |= R_BYTE | esp->e_rlcf;
++			out_lb(lobyte(esp->e_addr), r | R_RELOC);
++			if (oflag) {
++				outchk(1, 5);
++				out_txb(1, esp->e_addr);
++				if (esp->e_flag) {
++					n = esp->e_base.e_sp->s_ref;
++					r |= R_SYM;
++				} else {
++					n = esp->e_base.e_ap->a_ref;
++				}
++				write_rmode(r, txtp - txt - 1);
++				out_rw(n);
++			}
++		}
++	}
++	dot.s_addr += 1;
++}
++
+ /*)Function     void    outr3b(esp, r)
+  *
+  *		expr *	esp		pointer to expr structure
+diff -urN a/sdas/asxxsrc/sdas.c b/sdas/asxxsrc/sdas.c
+--- a/sdas/asxxsrc/sdas.c
++++ b/sdas/asxxsrc/sdas.c
+@@ -71,6 +71,7 @@
+     { "390", TARGET_ID_DS390 },
+     { "6808", TARGET_ID_6808 },
+     { "stm8", TARGET_ID_STM8 },
++    { "88", TARGET_ID_S1C88 },
+     { "pdk13", TARGET_ID_PDK13 },
+     { "pdk14", TARGET_ID_PDK14 },
+     { "pdk15", TARGET_ID_PDK15 },
+@@ -160,6 +161,13 @@
+ }
+ 
+ int
++is_sdas_target_s1c88(void)
++{
++  check_init();
++  return target == TARGET_ID_S1C88;
++}
++
++int
+ is_sdas_target_pdk(void)
+ {
+   check_init();
+diff -urN a/sdas/asxxsrc/sdas.h b/sdas/asxxsrc/sdas.h
+--- a/sdas/asxxsrc/sdas.h
++++ b/sdas/asxxsrc/sdas.h
+@@ -27,6 +27,7 @@
+   TARGET_ID_DS390,
+   TARGET_ID_6808,
+   TARGET_ID_STM8,
++  TARGET_ID_S1C88,
+   TARGET_ID_PDK13 = 13,
+   TARGET_ID_PDK14 = 14,
+   TARGET_ID_PDK15 = 15,
+@@ -40,6 +41,7 @@
+ int is_sdas_target_z80_like(void);
+ int is_sdas_target_8051_like(void);
+ int is_sdas_target_stm8(void);
++int is_sdas_target_s1c88(void);
+ int is_sdas_target_rab(void);
+ int is_sdas_target_pdk(void);
+ 
+diff -urN a/sdas/linksrc/Makefile.in b/sdas/linksrc/Makefile.in
+--- a/sdas/linksrc/Makefile.in
++++ b/sdas/linksrc/Makefile.in
+@@ -46,7 +46,7 @@
+ 
+ SRC = lk_readnl.c lkaomf51.c lkar.c lkarea.c lkdata.c lkelf.c lkeval.c \
+         lkhead.c lklex.c lklib.c lklibr.c lklist.c lkmain.c lkmem.c \
+-        lknoice.c lkout.c lkrel.c lkrloc.c lkrloc3.c lkrloc4.c lksdcclib.c \
++        lknoice.c lkout.c lkrel.c lkrloc.c lkrloc3.c lkrloc4.c lks1c88.c lksdcclib.c \
+         lksym.c sdld.c lksdcdb.c lkbank.c
+ 
+ LKSOURCES = $(SRC) $(ASXXLIBSRC:%.c=$(ASXXLIB)/%.c)
+@@ -63,7 +63,7 @@
+ 
+ # Compiling entire program or any subproject
+ # ------------------------------------------
+-all: sdcc-ld8051 sdcc-ldz80 sdcc-ldgb sdcc-ld6808 sdcc-ldstm8 sdcc-ldpdk sdcc-ldf8
++all: sdcc-ld8051 sdcc-ldz80 sdcc-ldgb sdcc-ld6808 sdcc-ldstm8 sdcc-ldpdk sdcc-ldf8 sdcc-ld88
+ 
+ sdcc-ld8051: checkconf $(ASLINK)
+ 
+@@ -79,7 +79,9 @@
+ 
+ sdcc-ldpdk: checkconf $(top_builddir)/bin/sdldpdk$(EXEEXT)
+ 
+-$(top_builddir)/bin/sdldz80$(EXEEXT) $(top_builddir)/bin/sdldgb$(EXEEXT) $(top_builddir)/bin/sdldstm8$(EXEEXT) $(top_builddir)/bin/sdld6808$(EXEEXT) $(top_builddir)/bin/sdldpdk$(EXEEXT) $(top_builddir)/bin/sdldf8$(EXEEXT): $(ASLINK)
++sdcc-ld88: checkconf $(top_builddir)/bin/sdld88$(EXEEXT)
++
++$(top_builddir)/bin/sdldz80$(EXEEXT) $(top_builddir)/bin/sdldgb$(EXEEXT) $(top_builddir)/bin/sdldstm8$(EXEEXT) $(top_builddir)/bin/sdld6808$(EXEEXT) $(top_builddir)/bin/sdldpdk$(EXEEXT) $(top_builddir)/bin/sdldf8$(EXEEXT) $(top_builddir)/bin/sdld88$(EXEEXT): $(ASLINK)
+ 	cp -p $(ASLINK) $@
+ 
+ $(ASLINK): $(LKOBJECTS)
+@@ -122,11 +124,16 @@
+ 	  $(INSTALL) $(top_builddir)/bin/sdldf8$(EXEEXT) $(DESTDIR)$(bindir)/`echo 'sdldf8' | sed '$(transform)'`$(EXEEXT); \
+ 	  $(STRIP) $(DESTDIR)$(bindir)/`echo 'sdldf8' | sed '$(transform)'`$(EXEEXT); \
+ 	fi
++	if [ "`grep s1c88 $(top_builddir)/ports.build`" = "s1c88" ]; \
++	then \
++	  $(INSTALL) $(top_builddir)/bin/sdld88$(EXEEXT) $(DESTDIR)$(bindir)/`echo 'sdld88' | sed '$(transform)'`$(EXEEXT); \
++	  $(STRIP) $(DESTDIR)$(bindir)/`echo 'sdld88' | sed '$(transform)'`$(EXEEXT); \
++	fi
+ 
+ # Deleting all the installed files
+ # --------------------------------
+ uninstall:
+-	for ld in $(top_builddir)/bin/sdld $(top_builddir)/bin/sdldz80 $(top_builddir)/bin/sdldgb $(top_builddir)/bin/sdldstm8 $(top_builddir)/bin/sdld6808 $(top_builddir)/bin/sdldpdk $(top_builddir)/bin/sdldf8; \
++	for ld in $(top_builddir)/bin/sdld $(top_builddir)/bin/sdldz80 $(top_builddir)/bin/sdldgb $(top_builddir)/bin/sdldstm8 $(top_builddir)/bin/sdld6808 $(top_builddir)/bin/sdldpdk $(top_builddir)/bin/sdldf8 $(top_builddir)/bin/sdld88; \
+ 	do \
+ 	  rm -f $(DESTDIR)$(bindir)/`echo \`basename $$ld\` | sed '$(transform)'`$(EXEEXT); \
+ 	done
+diff -urN a/sdas/linksrc/lkarea.c b/sdas/linksrc/lkarea.c
+--- a/sdas/linksrc/lkarea.c
++++ b/sdas/linksrc/lkarea.c
+@@ -268,7 +268,7 @@
+         	        ap->a_flag = eval();
+ 		} else {
+ 			i = eval();
+-	                if ((!is_sdld() || TARGET_IS_Z80 || TARGET_IS_Z180 || TARGET_IS_GB) &&
++	                if ((!is_sdld() || TARGET_IS_Z80 || TARGET_IS_Z180 || TARGET_IS_GB || TARGET_IS_S1C88) &&
+ 	                        i && (ap->a_flag != i)) {
+ 	                        fprintf(stderr, "?ASlink-Error-Conflicting flags in area %8s\n", id);
+ 				lkerr++;
+@@ -278,7 +278,7 @@
+ 	/*
+          * Evaluate area address (v3 path)
+ 	 */
+-        if (is_sdld() && !(TARGET_IS_Z80 || TARGET_IS_Z180 || TARGET_IS_GB)) {
++        if (is_sdld() && !(TARGET_IS_Z80 || TARGET_IS_Z180 || TARGET_IS_GB || TARGET_IS_S1C88)) {
+                 skip(-1);
+                 axp->a_addr = eval();
+ 	}
+@@ -339,7 +339,7 @@
+ 
+ 	ap = areap;
+ 	axp = (struct areax *) new (sizeof(struct areax));
+-        if (is_sdld() && !(TARGET_IS_Z80 || TARGET_IS_Z180 || TARGET_IS_GB))
++        if (is_sdld() && !(TARGET_IS_Z80 || TARGET_IS_Z180 || TARGET_IS_GB || TARGET_IS_S1C88))
+                 axp->a_addr = -1; /* default: no address yet */
+ 	while (ap) {
+ 		if (symeq(id, ap->a_id, 1)) {
+@@ -366,7 +366,7 @@
+ 	axp->a_bap = ap;
+ 	axp->a_bhp = hp;
+ 	ap->a_id = strsto(id);
+-        if (is_sdld() && !(TARGET_IS_Z80 || TARGET_IS_Z180 || TARGET_IS_GB))
++        if (is_sdld() && !(TARGET_IS_Z80 || TARGET_IS_Z180 || TARGET_IS_GB || TARGET_IS_S1C88))
+                 ap->a_addr = 0;
+ }
+ 
+@@ -565,7 +565,7 @@
+ 			/*
+ 			 * Relocatable sections
+ 			 */
+-                        if (!is_sdld() || TARGET_IS_Z80 || TARGET_IS_Z180 || TARGET_IS_GB) {
++                        if (!is_sdld() || TARGET_IS_Z80 || TARGET_IS_Z180 || TARGET_IS_GB || TARGET_IS_S1C88) {
+                                 if (ap->a_addr == 0)
+                                         ap->a_addr = rloc[locIndex];
+ 			}
+@@ -597,7 +597,7 @@
+                         *temp = 's';
+ 			sp = lkpsym(temp, 1);
+ 			sp->s_addr = ap->a_addr;
+-                        if (!is_sdld() || TARGET_IS_Z80 || TARGET_IS_Z180 || TARGET_IS_GB)
++                        if (!is_sdld() || TARGET_IS_Z80 || TARGET_IS_Z180 || TARGET_IS_GB || TARGET_IS_S1C88)
+                                 sp->s_axp = NULL;
+ 			sp->s_type |= S_DEF;
+ 
+@@ -608,7 +608,7 @@
+ 			sp->s_type |= S_DEF;
+ 		}
+ 
+-                if (is_sdld() && !(TARGET_IS_Z80 || TARGET_IS_Z180 || TARGET_IS_GB)) {
++                if (is_sdld() && !(TARGET_IS_Z80 || TARGET_IS_Z180 || TARGET_IS_GB || TARGET_IS_S1C88)) {
+                         /*JCF: Since area BSEG is defined just before BSEG_BYTES, use the bit size of BSEG
+                         to compute the byte size of BSEG_BYTES: */
+                         if (!strcmp(ap->a_id, "BSEG")) {
+diff -urN a/sdas/linksrc/lklibr.c b/sdas/linksrc/lklibr.c
+--- a/sdas/linksrc/lklibr.c
++++ b/sdas/linksrc/lklibr.c
+@@ -38,6 +38,7 @@
+ #include "aslink.h"
+ #include "lkrel.h"
+ #include "lklibr.h"
++#include "lks1c88.h"
+ 
+ /*)Module	lklibr.c
+  *
+@@ -833,6 +834,8 @@
+   }
+ 
+ #ifdef INDEXLIB
+-  freelibraryindex ();
++  /* s1c88_plan() loads the library modules a first time */
++  if (!TARGET_IS_S1C88 || !s1c88_planning)
++    freelibraryindex ();
+ #endif
+ }
+diff -urN a/sdas/linksrc/lklist.c b/sdas/linksrc/lklist.c
+--- a/sdas/linksrc/lklist.c
++++ b/sdas/linksrc/lklist.c
+@@ -30,6 +30,7 @@
+ #define	HLR_DEBUG	0
+ 
+ #include "aslink.h"
++#include "lks1c88.h"
+ 
+ /*)Module	lklist.c
+  *
+@@ -235,7 +236,7 @@
+ 			"     ----        ------- ----- ------------\n");
+ 		}
+ 
+-		ai = xp->a_addr & a_mask;
++		ai = (TARGET_IS_S1C88 ? s1c88_addr(xp->a_addr) : xp->a_addr) & a_mask;
+ 		aj = xp->a_size & a_mask;
+ 
+ 		/*
+@@ -578,7 +579,10 @@
+ 		}
+ 
+ 		sp = p[i];
+-		aj = (sp->s_addr + sp->s_axp->a_addr) & a_mask;
++		aj = sp->s_addr + sp->s_axp->a_addr;
++		if (TARGET_IS_S1C88)
++			aj = s1c88_addr(aj);
++		aj &= a_mask;
+ #ifdef	LONGINT
+ 		switch(a_bytes) {
+ 		default:
+diff -urN a/sdas/linksrc/lkmain.c b/sdas/linksrc/lkmain.c
+--- a/sdas/linksrc/lkmain.c
++++ b/sdas/linksrc/lkmain.c
+@@ -23,6 +23,7 @@
+  */
+ 
+ #include "aslink.h"
++#include "lks1c88.h"
+ 
+ /*)Module	lkmain.c
+  *
+@@ -394,6 +395,11 @@
+ 			 */
+ 			NoICEfopen();
+ #endif
++			/* sdld specific */
++			if (TARGET_IS_S1C88)
++				s1c88_plan();
++			/* end sdld specific */
++
+ 			/*
+ 			 * Output Link Map.
+ 			 */
+@@ -998,7 +1004,7 @@
+ #endif
+ 
+ 				case 'C':
+-                                        if (is_sdld() && !(TARGET_IS_Z80 || TARGET_IS_GB)) {
++                                        if (is_sdld() && !(TARGET_IS_Z80 || TARGET_IS_GB || TARGET_IS_S1C88)) {
+                                                 codesav();
+ 						return(0);
+ 					}
+@@ -1058,7 +1064,7 @@
+ 					break;
+ 
+ 				case 'I':
+-                                        if (is_sdld() && !(TARGET_IS_Z80 || TARGET_IS_GB)) {
++                                        if (is_sdld() && !(TARGET_IS_Z80 || TARGET_IS_GB || TARGET_IS_S1C88)) {
+                                                 iramsav();
+ 						return(0);
+ 					}
+@@ -1117,7 +1123,7 @@
+ 
+                                 case 'r':
+                                 case 'R':
+-                                        if (is_sdld() && !(TARGET_IS_Z80 || TARGET_IS_GB))
++                                        if (is_sdld() && !(TARGET_IS_Z80 || TARGET_IS_GB || TARGET_IS_S1C88))
+                                                 rflag = 1;
+                                         else
+                                                 goto err;
+@@ -1160,7 +1166,7 @@
+ 					break;
+ 
+ 				case 'X':
+-                                        if (is_sdld() && !(TARGET_IS_Z80 || TARGET_IS_GB)) {
++                                        if (is_sdld() && !(TARGET_IS_Z80 || TARGET_IS_GB || TARGET_IS_S1C88)) {
+                                                 xramsav();
+ 						return(0);
+ 					}
+@@ -2042,7 +2048,7 @@
+ 
+         /* sdld specific */
+         fprintf(stderr, "\n%s Linker %s\n\n", is_sdld() ? "sdld" : "ASxxxx", VERSION);
+-        for (dp = TARGET_IS_8051 ? usetxt_8051 : (TARGET_IS_6808 ? usetxt_6808 : ((TARGET_IS_Z80 || TARGET_IS_GB) ? usetxt_z80_gb : usetxt)); *dp; dp++)
++        for (dp = TARGET_IS_8051 ? usetxt_8051 : (TARGET_IS_6808 ? usetxt_6808 : ((TARGET_IS_Z80 || TARGET_IS_GB || TARGET_IS_S1C88) ? usetxt_z80_gb : usetxt)); *dp; dp++)
+ 		fprintf(stderr, "%s\n", *dp);
+         /* end sdld specific */
+ }
+diff -urN a/sdas/linksrc/lkrloc3.c b/sdas/linksrc/lkrloc3.c
+--- a/sdas/linksrc/lkrloc3.c
++++ b/sdas/linksrc/lkrloc3.c
+@@ -31,6 +31,7 @@
+  */
+ 
+ #include "aslink.h"
++#include "lks1c88.h"
+ 
+ /*)Module	lkrloc3.c
+  *
+@@ -337,6 +338,9 @@
+ 	 */
+ 	pcb = 1;
+ 
++	if (TARGET_IS_S1C88)
++		pc = s1c88_record(pc);
++
+         #if 0
+         printf("area %d base address: 0x%x size: 0x%x rtbase: 0x%x\n", aindex,
+                 a[aindex]->a_addr, a[aindex]->a_size, rtbase);
+@@ -367,6 +371,8 @@
+ 				return;
+ 			}
+ 			reli = symval(s[rindex]);
++			if (TARGET_IS_S1C88)
++				reli = s1c88_symbol(reli);
+ 		}
+ /* sdld specific */
+                 else if ((IS_R_J11(mode) || IS_R_J19(mode)) && (rindex == 0xFFFF)) {
+@@ -381,6 +387,13 @@
+ 				return;
+ 			}
+ 			reli = a[rindex]->a_addr;
++			if (TARGET_IS_S1C88)
++				reli = s1c88_area(reli, mode, rtp);
++		}
++
++		if (TARGET_IS_S1C88 && (mode & R_S1C88_BANK)) {
++			s1c88_bank(reli, rtp, &rtofst);
++			continue;
+ 		}
+ 
+ 		/*
+@@ -635,11 +648,14 @@
+                  * R3_BYTE with R3_BYTX offset adjust
+                  */
+                 if (mode & R3_BYTE) {
+-                        if (mode & R3_BYTX) {
++                        if ((mode & R3_BYTX) || (TARGET_IS_S1C88 && (mode & R_BYT3))) {
+                                 rtofst += (a_bytes - 1);
+ 			}
+ 		}
+ 
++		if (TARGET_IS_S1C88)
++			s1c88_branch(mode, rtp, relv);
++
+ 		/*
+ 		 * Unsigned Byte Checking
+ 		 */
+diff -urN a/sdas/linksrc/sdld.c b/sdas/linksrc/sdld.c
+--- a/sdas/linksrc/sdld.c
++++ b/sdas/linksrc/sdld.c
+@@ -77,6 +77,7 @@
+     { "stm8", TARGET_ID_STM8, },
+     { "pdk",  TARGET_ID_PDK,  },
+     { "f8",   TARGET_ID_F8,   },
++    { "88",   TARGET_ID_S1C88, },
+   };
+   int i = NELEM (tgt);
+ 
+diff -urN a/sdas/linksrc/sdld.h b/sdas/linksrc/sdld.h
+--- a/sdas/linksrc/sdld.h
++++ b/sdas/linksrc/sdld.h
+@@ -31,6 +31,7 @@
+   TARGET_ID_PDK14,
+   TARGET_ID_PDK15,
+   TARGET_ID_F8,
++  TARGET_ID_S1C88,
+ };
+ 
+ void sdld_init (char *path);
+@@ -52,4 +53,5 @@
+    get_sdld_target() == TARGET_ID_PDK14 || \
+    get_sdld_target() == TARGET_ID_PDK15)
+ #define TARGET_IS_F8  (get_sdld_target() == TARGET_ID_F8)
++#define TARGET_IS_S1C88 (get_sdld_target() == TARGET_ID_S1C88)
+ #endif  /* __SDLD_H */
+diff -urN a/sdccconf_in.h b/sdccconf_in.h
+--- a/sdccconf_in.h
++++ b/sdccconf_in.h
+@@ -194,6 +194,9 @@
+ #undef OPT_DISABLE_S08
+ 
+ /* XXX */
++#undef OPT_DISABLE_S1C88
++
++/* XXX */
+ #undef OPT_DISABLE_SDBINUTILS
+ 
+ /* XXX */
+diff -urN a/src/SDCCast.c b/src/SDCCast.c
+--- a/src/SDCCast.c
++++ b/src/SDCCast.c
+@@ -3709,7 +3709,7 @@
+   ast *parms = tree->right;
+   ast *func = tree->left;
+ 
+-  if (!TARGET_IS_STM8 && !TARGET_Z80_LIKE && !TARGET_PDK_LIKE && !TARGET_F8_LIKE) // Regression test gcc-torture-execute-20121108-1.c fails to build for hc08 and mcs51 (without --stack-auto)
++  if (!TARGET_IS_STM8 && !TARGET_Z80_LIKE && !TARGET_PDK_LIKE && !TARGET_F8_LIKE && !TARGET_IS_S1C88) // Regression test gcc-torture-execute-20121108-1.c fails to build for hc08 and mcs51 (without --stack-auto)
+     return;
+ 
+   if (!IS_FUNC (func->ftype) || IS_LITERAL (func->ftype) || func->type != EX_VALUE || !func->opval.val->sym)
+diff -urN a/src/SDCCglue.c b/src/SDCCglue.c
+--- a/src/SDCCglue.c
++++ b/src/SDCCglue.c
+@@ -1613,7 +1613,7 @@
+           dbuf_printf (oBuf, "\tret #<%s\n", name);
+           dbuf_printf (oBuf, "\tret #>%s\n", name);
+         }
+-      else if (TARGET_IS_STM8 && FUNCPTRSIZE == 3)
++      else if ((TARGET_IS_STM8 || TARGET_IS_S1C88) && FUNCPTRSIZE == 3)
+         {
+           _printPointerType (oBuf, name, size);
+           dbuf_printf (oBuf, "\n");
+@@ -1667,14 +1667,14 @@
+         {
+           dbuf_tprintf (oBuf, "\t!dbs\n", val->name);
+         }
+-      else if (size == FARPTRSIZE || TARGET_Z80_LIKE /* An ugly hack, but so is everything else in this file. Lots of MCS-51 assumptions everywhere. */)
++      else if (size == FARPTRSIZE || TARGET_Z80_LIKE || TARGET_IS_S1C88 /* An ugly hack, but so is everything else in this file. Lots of MCS-51 assumptions everywhere. */)
+         {
+           if (TARGET_PDK_LIKE && !TARGET_IS_PDK16)
+             {
+               dbuf_printf (oBuf, "\tret #<%s\n", val->name);
+               dbuf_printf (oBuf, IN_CODESPACE (SPEC_OCLS (val->etype)) ? "\tret #>(%s + 0x8000)\n" : "\tret #0\n", val->name);
+             }
+-          else if ((TARGET_IS_EZ80 || TARGET_RABBIT_LIKE || TARGET_IS_TLCS90) && IS_FARPTR(type))
++          else if ((TARGET_IS_EZ80 || TARGET_RABBIT_LIKE || TARGET_IS_TLCS90 || TARGET_IS_S1C88) && IS_FARPTR(type))
+             {
+               _printPointerType (oBuf, val->name, FARPTRSIZE);
+               dbuf_printf (oBuf, "\n");
+@@ -1905,9 +1905,9 @@
+     {
+       dbuf_tprintf (oBuf, "\t!dbs\n", val->name);
+     }
+-  else if (size == FARPTRSIZE || TARGET_Z80_LIKE /* An ugly hack, but so is everything else in this file. Lots of MCS-51 assumptions everywhere. Like the assumtion that __far pointers are 2 bytes, and generic ones are 3 bytes. For Rabbits it's the opposite. */)
++  else if (size == FARPTRSIZE || TARGET_Z80_LIKE || TARGET_IS_S1C88 /* An ugly hack, but so is everything else in this file. Lots of MCS-51 assumptions everywhere. Like the assumtion that __far pointers are 2 bytes, and generic ones are 3 bytes. For Rabbits it's the opposite. */)
+     {
+-      if ((TARGET_IS_EZ80 || TARGET_RABBIT_LIKE || TARGET_IS_TLCS90) && IS_FARPTR(type))
++      if ((TARGET_IS_EZ80 || TARGET_RABBIT_LIKE || TARGET_IS_TLCS90 || TARGET_IS_S1C88) && IS_FARPTR(type))
+         {
+           _printPointerType (oBuf, val->name, FARPTRSIZE);
+           dbuf_printf (oBuf, "\n");
+@@ -2599,7 +2599,7 @@
+     }
+ 
+   /* copy external ram data */
+-  if (xdata && (mcs51_like || TARGET_MOS6502_LIKE || TARGET_IS_EZ80 || TARGET_RABBIT_LIKE || TARGET_IS_TLCS90))
++  if (xdata && (mcs51_like || TARGET_MOS6502_LIKE || TARGET_IS_EZ80 || TARGET_RABBIT_LIKE || TARGET_IS_TLCS90 || TARGET_IS_S1C88))
+     {
+       fprintf (asmFile, "%s", iComments2);
+       fprintf (asmFile, "; uninitialized external ram data\n");
+diff -urN a/src/SDCCicode.c b/src/SDCCicode.c
+--- a/src/SDCCicode.c
++++ b/src/SDCCicode.c
+@@ -2241,7 +2241,7 @@
+      efficient in most cases than 2 bytes result = 2 bytes << literal
+      if port has 1 byte muldiv */
+   if ((p2 > 0) && !IS_FLOAT (letype) && !IS_FIXED (letype) &&
+-      !((resultType == RESULT_TYPE_INT) && (getSize (resType) != getSize (ltype)) && !(TARGET_Z80_LIKE || TARGET_MOS6502_LIKE || TARGET_F8_LIKE || TARGET_IS_STM8 && p2 == 1) /* Mimic old behaviour that tested port->muldiv, which was zero for stm8 and z80-like only. Someone should look into what really makes sense here. */) &&
++      !((resultType == RESULT_TYPE_INT) && (getSize (resType) != getSize (ltype)) && !(TARGET_Z80_LIKE || TARGET_MOS6502_LIKE || TARGET_F8_LIKE || TARGET_IS_S1C88 || TARGET_IS_STM8 && p2 == 1) /* Mimic old behaviour that tested port->muldiv, which was zero for stm8 and z80-like only. Someone should look into what really makes sense here. */) &&
+       !TARGET_PIC_LIKE)      /* don't shift for pic */
+     {
+       if ((resultType == RESULT_TYPE_INT) && (getSize (resType) != getSize (ltype)))
+@@ -2315,7 +2315,7 @@
+       !IS_FIXED (letype) && !IS_UNSIGNED (letype) &&
+       floatFromVal (OP_VALUE (right)) >= 0 &&
+       ((p2 = powof2 ((TYPE_TARGET_ULONGLONG) ullFromVal (OP_VALUE (right)))) > 0) &&
+-      (TARGET_Z80_LIKE || TARGET_HC08_LIKE || TARGET_MOS6502_LIKE))
++      (TARGET_Z80_LIKE || TARGET_HC08_LIKE || TARGET_MOS6502_LIKE || TARGET_IS_S1C88))
+     {
+       operand *tmp;
+       symbol *label = newiTempLabel (NULL);
+@@ -2466,6 +2466,25 @@
+       right = geniCodeMultiply (right,
+                                 operandFromLit (getSize (ltype->next)),
+                                 (getArraySizePtr (left) >= INTSIZE) ? RESULT_TYPE_INT : RESULT_TYPE_CHAR);
++      /* Sign-extend the index to the width of an s1c88 __far pointer, as geniCodeAdd does. */
++      if (TARGET_IS_S1C88 && getArraySizePtr (left) > getSize (operandType (right))
++          && !IS_UNSIGNED (getSpec (operandType (right))))
++        {
++          sym_link *type = 0;
++          switch (getArraySizePtr (left))
++            {
++            case 2:
++              type = newIntLink ();
++              break;
++            case 3:
++            case 4:
++              type = newLongLink ();
++              break;
++            default:
++              wassert (0);
++            }
++          right = geniCodeCast (type, right, true);
++        }
+       resType = copyLinkChain (IS_ARRAY (ltype) ? ltype->next : ltype);
+       if (IS_SPEC (resType->next))
+         SPEC_OPTIONAL (resType->next) = false;
+diff -urN a/src/SDCClospre.cc b/src/SDCClospre.cc
+--- a/src/SDCClospre.cc
++++ b/src/SDCClospre.cc
+@@ -227,7 +227,7 @@
+ 
+   // The division routines for z80-like ports, the hc08/s08's, the pdk ports and stm8's hardware division just give an undefined result
+   // for division by zero, but there are no harmful side effects. I don't know about the other ports.
+-  if ((eic->op == '/' || eic->op == '%') && !TARGET_Z80_LIKE && !TARGET_HC08_LIKE && !TARGET_PDK_LIKE && !TARGET_IS_STM8)
++  if ((eic->op == '/' || eic->op == '%') && !TARGET_Z80_LIKE && !TARGET_HC08_LIKE && !TARGET_PDK_LIKE && !TARGET_IS_STM8 && !TARGET_IS_S1C88)
+     safety_required = true;
+ 
+   // TODO: Relax this! There are cases where allowing unsafe optimizations will improve speed.
+diff -urN a/src/SDCClrange.c b/src/SDCClrange.c
+--- a/src/SDCClrange.c
++++ b/src/SDCClrange.c
+@@ -614,7 +614,7 @@
+                       findNextUse (ebbs[i], ic->next, IC_LEFT(ic));
+ 
+                       // If this is a send extend the LR to the call. For new register allocator we want this for builtin send only.
+-                      if (ic->op == SEND && !((TARGET_Z80_LIKE || TARGET_PDK_LIKE || TARGET_IS_STM8 || TARGET_F8_LIKE) && !ic->builtinSEND))
++                      if (ic->op == SEND && !((TARGET_Z80_LIKE || TARGET_PDK_LIKE || TARGET_IS_STM8 || TARGET_F8_LIKE || TARGET_IS_S1C88) && !ic->builtinSEND))
+                         {
+                           iCode *lic;
+                           for (lic = ic; lic; lic = lic->next)
+diff -urN a/src/SDCCmain.c b/src/SDCCmain.c
+--- a/src/SDCCmain.c
++++ b/src/SDCCmain.c
+@@ -403,6 +403,9 @@
+ #if !OPT_DISABLE_F8L
+   &f8l_port,
+ #endif
++#if !OPT_DISABLE_S1C88
++  &s1c88_port,
++#endif
+ };
+ 
+ #define NUM_PORTS (sizeof(_ports)/sizeof(_ports[0]))
+@@ -1896,7 +1899,7 @@
+           exit (EXIT_FAILURE);
+         }
+ 
+-      if (TARGET_Z80_LIKE||TARGET_MOS6502_LIKE)
++      if (TARGET_Z80_LIKE || TARGET_MOS6502_LIKE || TARGET_IS_S1C88)
+         {
+           fprintf (lnkfile, "-mjwx\n-%c %s\n", out_fmt, dbuf_c_str (&binFileName));
+         }
+@@ -1907,7 +1910,7 @@
+             fprintf (lnkfile, "-M\n");
+         }
+ 
+-      if (!TARGET_Z80_LIKE)   /* Not for the z80 and related */
++      if (!TARGET_Z80_LIKE && !TARGET_IS_S1C88)   /* Not for the z80 and related */
+         {
+           /* if iram size specified */
+           if (options.iram_size)
+@@ -1939,7 +1942,7 @@
+     if (segName) { Safe_free (segName); } \
+   }
+ 
+-      if (!TARGET_Z80_LIKE)   /* Not for the z80 and related */
++      if (!TARGET_Z80_LIKE && !TARGET_IS_S1C88)   /* Not for the z80 and related */
+         {
+ 
+           /* code segment start */
+diff -urN a/src/SDCCmem.c b/src/SDCCmem.c
+--- a/src/SDCCmem.c
++++ b/src/SDCCmem.c
+@@ -249,7 +249,7 @@
+   xdata = allocMap (0, 1, 0, 0, 0, 0, options.xdata_loc, XDATA_NAME, 'F', FPOINTER);
+   xidata = allocMap (0, 1, 0, 0, 0, 0, 0, XIDATA_NAME, 'F', FPOINTER);
+   xinit = allocMap (0, 1, 0, 0, 0, 1, 0, XINIT_NAME, 'C', CPOINTER);
+-  if (TARGET_RABBIT_LIKE || TARGET_IS_EZ80 || TARGET_IS_TLCS90)
++  if (TARGET_RABBIT_LIKE || TARGET_IS_EZ80 || TARGET_IS_TLCS90 || TARGET_IS_S1C88)
+     xconst = allocMap (0, 1, 0, 0, 0, 1, 0, XCONST_NAME, 'F', FPOINTER);
+ 
+   /* Absolute external storage segment ;
+@@ -444,7 +444,7 @@
+         }
+       break;
+     case S_XDATA:
+-      if ((TARGET_RABBIT_LIKE || TARGET_IS_EZ80 || TARGET_IS_TLCS90) && (sym->level == 0 || SPEC_STAT(sym->etype)) && !SPEC_ABSA (sym->etype))
++      if ((TARGET_RABBIT_LIKE || TARGET_IS_EZ80 || TARGET_IS_TLCS90 || TARGET_IS_S1C88) && (sym->level == 0 || SPEC_STAT(sym->etype)) && !SPEC_ABSA (sym->etype))
+         {
+           sym_link *t = sym->type;
+           while (IS_ARRAY (t))
+diff -urN a/src/SDCCopt.c b/src/SDCCopt.c
+--- a/src/SDCCopt.c
++++ b/src/SDCCopt.c
+@@ -2773,7 +2773,8 @@
+               else
+                 {
+                   nextresulttype = operandType (IC_RESULT (uic));
+-                  if (!IS_INTEGRAL (nextresulttype) && !(IS_PTR (nextresulttype) && NEARPTRSIZE == 2))
++                  /* An offset added to a 3-byte s1c88 __far pointer carries into the page byte. */
++                  if (!IS_INTEGRAL (nextresulttype) && !(IS_PTR (nextresulttype) && NEARPTRSIZE == 2 && !(TARGET_IS_S1C88 && getSize (nextresulttype) != 2)))
+                      continue;
+ 
+                   if (IS_PTR (nextresulttype))
+@@ -3256,7 +3257,7 @@
+ 
+           // Not all backends can handle multiple global operands in all operations well.
+           if (IS_OP_GLOBAL (uic->result) && IS_OP_GLOBAL (ic->right) &&
+-            !TARGET_Z80_LIKE && !TARGET_IS_STM8 && !TARGET_F8_LIKE)
++            !TARGET_Z80_LIKE && !TARGET_IS_STM8 && !TARGET_F8_LIKE && !TARGET_IS_S1C88)
+             continue;
+ 
+           if (ic->op == CAST)
+@@ -3463,7 +3464,7 @@
+   iCode *ic;
+   iCode *uic;
+ 
+-  if (!TARGET_Z80_LIKE && !TARGET_IS_STM8 && !TARGET_F8_LIKE)
++  if (!TARGET_Z80_LIKE && !TARGET_IS_STM8 && !TARGET_F8_LIKE && !TARGET_IS_S1C88)
+     return;
+ 
+   for (i = 0; i < count; i++)
+@@ -3515,7 +3516,7 @@
+   iCode *ic;
+   iCode *uic;
+ 
+-  if (!(TARGET_Z80_LIKE && !TARGET_IS_SM83) && !TARGET_IS_STM8 && !TARGET_F8_LIKE) // All z80-related targets except sm83 support non-zero right operand. stm8 also supports it.
++  if (!(TARGET_Z80_LIKE && !TARGET_IS_SM83) && !TARGET_IS_STM8 && !TARGET_F8_LIKE && !TARGET_IS_S1C88) // All z80-related targets except sm83 support non-zero right operand. stm8 also supports it.
+     return;
+ 
+   for (i = 0; i < count; i++)
+@@ -4018,7 +4019,7 @@
+   checkPurity (ic);                                        // Check purity - dead code elimination had a chance to eliminate any calls to impure functions by now.
+   shortenLiveRanges (ic, ebbi);
+   guessCounts (ic, ebbi);
+-  if (optimize.lospre && (TARGET_Z80_LIKE || TARGET_HC08_LIKE || TARGET_IS_STM8 || TARGET_F8_LIKE)) /* For mcs51, we get a code size regression with lospre enabled, since the backend can't deal well with the added temporaries */
++  if (optimize.lospre && (TARGET_Z80_LIKE || TARGET_HC08_LIKE || TARGET_IS_STM8 || TARGET_F8_LIKE || TARGET_IS_S1C88)) /* For mcs51, we get a code size regression with lospre enabled, since the backend can't deal well with the added temporaries */
+     {
+       lospre (ic, ebbi);
+ 
+diff -urN a/src/SDCCpeeph.c b/src/SDCCpeeph.c
+--- a/src/SDCCpeeph.c
++++ b/src/SDCCpeeph.c
+@@ -668,6 +668,11 @@
+       jpInst1 = (options.model == MODEL_LARGE ? "jpf" : "jp");
+       jpInst2 = "jra";
+     }
++  else if (TARGET_IS_S1C88)
++    {
++      jpInst1 = "jp";
++      jpInst2 = "jrs";
++    }
+   else if (TARGET_PDK_LIKE)
+     {
+       jpInst1 = "goto";
+@@ -697,7 +702,7 @@
+   if (len == 0)
+     return false; /* no destination? */
+ 
+-  if (TARGET_Z80_LIKE)
++  if (TARGET_Z80_LIKE || TARGET_IS_S1C88)
+     {
+       while (q>p && *q != ',')
+         q--;
+@@ -1120,6 +1125,15 @@
+       if (TARGET_ID_SM83 && strstr (var, "(c)"))
+         return rangeNotVolatile;
+     }
++  if (TARGET_IS_S1C88)
++    {
++      if (var[0] == '#')
++        return true;
++      if (var[0] == '(')
++        return direct_sym ? notVolatileSymbol (direct_sym, currPl, endPl) : rangeNotVolatile;
++      if (strstr (var, "(hl") || strstr (var, "(ix") || strstr (var, "(iy"))
++        return rangeNotVolatile;
++    }
+ 
+   if (TARGET_IS_STM8)
+     {
+@@ -1404,6 +1418,15 @@
+       if (!strcmp (op, "a"))
+         return "af";
+     }
++  if (TARGET_IS_S1C88)
++    {
++      if (!strcmp (op, "h") || !strcmp (op, "l") || !strcmp (op, "(hl)"))
++        return "hl";
++      if (strstr (op, "iy"))
++        return "iy";
++      if (strstr (op, "ix"))
++        return "ix";
++    }
+ 
+   return op;
+ }
+@@ -1912,6 +1935,16 @@
+                     goto done;
+                   }
+             }
++          if (TARGET_IS_S1C88)
++            {
++              /* 'ba' overlaps 'a' and 'b' */
++              if (!strcmp (op1, "ba") && (!strcmp (op2, "a") || !strcmp (op2, "b")) ||
++                !strcmp (op2, "ba") && (!strcmp (op1, "a") || !strcmp (op1, "b")))
++                  {
++                    ret = false;
++                    goto done;
++                  }
++            }
+         }
+     }
+ 
+@@ -3707,7 +3740,7 @@
+ isLabelReference (const char *line, const char **start, int *len)
+ {
+   const char *s, *e;
+-  if (!TARGET_Z80_LIKE && !TARGET_IS_STM8 && !TARGET_PDK_LIKE)
++  if (!TARGET_Z80_LIKE && !TARGET_IS_STM8 && !TARGET_PDK_LIKE && !TARGET_IS_S1C88)
+     return false;
+ 
+   s = line;
+diff -urN a/src/SDCCsymt.c b/src/SDCCsymt.c
+--- a/src/SDCCsymt.c
++++ b/src/SDCCsymt.c
+@@ -5554,7 +5554,7 @@
+               dbuf_printf (&dbuf, "__%s%s%s", smuldivmod[muldivmod], ssu[su], sbwd[bwd]);
+               muldiv[muldivmod][bwd][su] =
+                 funcOfType (_mangleFunctionName (dbuf_c_str (&dbuf)),
+-                  multypes[(TARGET_IS_PIC16 && muldivmod == 1 && bwd == 0 && su == 0 || (TARGET_IS_STM8 || TARGET_Z80_LIKE || TARGET_PDK_LIKE || TARGET_F8_LIKE) && bwd == 0) ? 1 : bwd][su],
++                  multypes[(TARGET_IS_PIC16 && muldivmod == 1 && bwd == 0 && su == 0 || (TARGET_IS_STM8 || TARGET_Z80_LIKE || TARGET_PDK_LIKE || TARGET_F8_LIKE || TARGET_IS_S1C88) && bwd == 0) ? 1 : bwd][su],
+                   multypes[bwd][su],
+                   2,
+                   options.intlong_rent);
+diff -urN a/src/port.h b/src/port.h
+--- a/src/port.h
++++ b/src/port.h
+@@ -39,6 +39,7 @@
+   TARGET_ID_HUC6280,
+   TARGET_ID_F8,
+   TARGET_ID_F8L,
++  TARGET_ID_S1C88,
+   TARGET_ID_PIC14,
+   TARGET_ID_PIC16    
+ };
+@@ -74,6 +75,7 @@
+ #define TARGET_IS_HUC6280  (port->id == TARGET_ID_HUC6280)
+ #define TARGET_IS_F8       (port->id == TARGET_ID_F8)
+ #define TARGET_IS_F8L      (port->id == TARGET_ID_F8L)
++#define TARGET_IS_S1C88    (port->id == TARGET_ID_S1C88)
+ #define TARGET_IS_PIC14    (port->id == TARGET_ID_PIC14)
+ #define TARGET_IS_PIC16    (port->id == TARGET_ID_PIC16)
+ 
+@@ -538,6 +540,9 @@
+ #if !OPT_DISABLE_F8L
+ extern PORT f8l_port;
+ #endif
++#if !OPT_DISABLE_S1C88
++extern PORT s1c88_port;
++#endif
+ 
+ #endif /* PORT_INCLUDE */
+ 

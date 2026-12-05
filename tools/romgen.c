@@ -274,7 +274,7 @@ static void *grow (void *p, uint32_t count, uint32_t *cap, size_t elem)
 
 /* ---- symbols: NoICE .noi DEF/DEFS records ----
    Lines look like "DEF _main 0x2196" (PagedAddress may prefix "bank:", which
-   sdldz80 never does for this port — handled anyway). */
+   sdld88 never does for this port — handled anyway). */
 
 struct minxsym { uint32_t name, value, phys, flags; };
 

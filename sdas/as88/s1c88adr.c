@@ -1,14 +1,23 @@
-/* s1c88adr.c — Epson S1C88 operand parser for sdas (sdcc88). */
+/* s1c88adr.c */
 
 /*
- *  Derived from z80adr.c of the ASxxxx assembler suite.
  *  Copyright (C) 1989-2009  Alan R. Baldwin
- *  S1C88 retarget (C) 2026, part of sdcc88.
+ *  Copyright (C) 2026  Bryon Vandiver
+ *
+ *  Derived from z80adr.c of the ASxxxx assembler suite.
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
  *  the Free Software Foundation, either version 3 of the License, or
- *  (at your option) any later version.  See the GNU GPL for details.
+ *  (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
 #include "asxxxx.h"
@@ -16,25 +25,18 @@
 
 /*
  * Read one operand into `esp' and return its addressing mode.
- *
- *	#n		S_IMMED		(value in expr)
- *	a/b/l/h		S_R8		(e_addr = register code)
- *	ba/hl/ix/iy/sp	S_R16		(e_addr = register code)
- *	label		S_USER		(value in expr)
- *
- * Memory-indirect forms ((hl), (ix+d), (hhll)) are added in a later version.
+ * A register code is returned in e_addr, a value in the expression.
  */
 int
-addr(esp)
-struct expr *esp;
+addr(struct expr *esp)
 {
 	int c, indx, r;
 
 	if ((c = getnb()) == '#') {
-		expr(esp, 0);
+		expr(esp);
 		esp->e_mode = S_IMMED;
 	} else
-	if (c == LFIND) {			/* (hl)/(ix)/(iy)/(br:ll)/(hhll) */
+	if (c == LFIND) {
 		if ((indx = admode(R16)) != 0) {
 			r = indx & 0xFF;
 			if (r == HL)
@@ -52,11 +54,11 @@ struct expr *esp;
 			char *save = ip;
 			if ((indx = admode(CR)) != 0 && (indx & 0xFF) == CR_BR &&
 			    (c = getnb()) == ':') {
-				expr(esp, 0);		/* (br:ll) base-page direct */
+				expr(esp);		/* (br:ll) */
 				esp->e_mode = S_BRLL;
 			} else {
-				ip = save;		/* not (br:ll) — absolute (hhll) */
-				expr(esp, 0);
+				ip = save;		/* (hhll) */
+				expr(esp);
 				esp->e_mode = S_INDM;
 			}
 		}
@@ -74,20 +76,22 @@ struct expr *esp;
 			esp->e_addr = indx & 0xFF;
 			esp->e_base.e_ap = NULL;
 		} else
-		if ((indx = admode(CR)) != 0) {		/* control register br/sc/nb/ep/... */
+		if ((indx = admode(CR)) != 0) {
 			esp->e_mode = S_CREG;
 			esp->e_addr = indx & 0xFF;
 			esp->e_base.e_ap = NULL;
 		} else
-		if ((indx = admode(PALL)) != 0) {	/* all / ale (push/pop) */
+		if ((indx = admode(PALL)) != 0) {
 			esp->e_mode = S_PALL;
 			esp->e_addr = indx & 0xFF;
 			esp->e_base.e_ap = NULL;
 		} else {
-			expr(esp, 0);			/* displacement, or a bare label */
+			expr(esp);			/* displacement or label */
 			esp->e_mode = S_USER;
 		}
-		if ((c = getnb()) == LFIND) {		/* d(ix) / d(iy) / d(sp) — displacement now in esp */
+		if ((c = getnb()) == LFIND) {		/* d(ix) / d(iy) / d(sp) */
+			if (esp->e_mode != S_USER)
+				xerr('a', "Displacement required.");
 			if ((indx = admode(R16)) != 0 &&
 			    (((indx & 0xFF) == IX) || ((indx & 0xFF) == IY))) {
 				esp->e_mode = ((indx & 0xFF) == IX) ? S_IDXIX : S_IDXIY;
@@ -106,12 +110,11 @@ struct expr *esp;
 }
 
 /*
- * Search a specific addressing-mode table for a match at the input pointer.
- * Returns the table value (with the 0400 present-flag) on a match, else 0.
+ * Search an addressing mode table for a match at the input pointer.
+ * Returns the table value on a match, else 0.
  */
 int
-admode(sp)
-struct adsym *sp;
+admode(struct adsym *sp)
 {
 	char *ptr;
 	int i;
@@ -132,11 +135,11 @@ struct adsym *sp;
 }
 
 /*
- *	srch --- does the string at the input pointer match `str' ?
+ * Returns 1 and advances the input pointer if the input matches `str',
+ * else returns 0.
  */
 int
-srch(str)
-char *str;
+srch(char *str)
 {
 	char *ptr;
 	ptr = ip;
@@ -161,8 +164,8 @@ char *str;
 }
 
 /*
- * Registers.  The 0400 bit marks "present" so a code of 0 (A, BA) still
- * returns nonzero from admode(); addr() masks it off with & 0xFF.
+ * Registers.  The 0400 bit distinguishes a match on register code 0
+ * from no match in admode(); addr() masks it off.
  */
 
 struct	adsym	R8[] = {
@@ -183,7 +186,7 @@ struct	adsym	R16[] = {
 };
 
 /*
- * Control / system registers.  None share a prefix, so order is free.
+ * Control registers.
  */
 struct	adsym	CR[] = {
     {	"br",	CR_BR|0400	},
@@ -197,7 +200,7 @@ struct	adsym	CR[] = {
 };
 
 /*
- * Multi-register stack operands: `push all` / `push ale` (and the pops).
+ * Register sets of `push' and `pop'.
  */
 struct	adsym	PALL[] = {
     {	"all",	0|0400	},
@@ -206,7 +209,7 @@ struct	adsym	PALL[] = {
 };
 
 /*
- * Condition codes (longer prefixes first so "nz"/"nc" match before "z"/"c").
+ * Condition codes.
  */
 struct	adsym	CND[] = {
     {	"nz",	CC_NZ|0400	},
@@ -217,11 +220,8 @@ struct	adsym	CND[] = {
 };
 
 /*
- * Extended signed / flag conditions (CE-page jrs/cars only): index 0..15 maps
- * to CE,E0+idx (jrs) / CE,F0+idx (cars).  Order is free (none is a prefix of
- * another, and the trailing-letter guard in srch() keeps "v"/"p"/"m" from
- * eating a label).  Two-byte forms (nf0..) sit after the conflicting one-byte
- * f0.. entries; srch() anchors at the first char so either way is safe.
+ * Conditions on the CE page, available to jrs and cars only.  The value
+ * is the offset from the first opcode of the group.
  */
 struct	adsym	CNDE[] = {
     {	"lt",	0|0400	},

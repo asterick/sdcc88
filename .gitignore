@@ -1,4 +1,4 @@
-# Native build (build.sh work dir: fetched SDCC tree + tarball)
+# Native build (build.sh work dir: the exported SDCC tree and the build tree)
 /build/
 
 # Claude Code local (personal) settings

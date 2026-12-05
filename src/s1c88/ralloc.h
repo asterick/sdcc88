@@ -1,6 +1,6 @@
 /*-------------------------------------------------------------------------
 
-  SDCCralloc.h - header file register allocation
+  ralloc.h - register allocation for the Epson S1C88
 
                 Written By -  Sandeep Dutta . sandeep.dutta@usa.net (1998)
 
@@ -24,58 +24,38 @@
 -------------------------------------------------------------------------*/
 #include "SDCCicode.h"
 #include "SDCCBBlock.h"
-#ifndef SDCCRALLOC_H
-#define SDCCRALLOC_H 1
-
-#define DEBUG_FAKE_EXTRA_REGS 	0
-
-#define USE_OLDSALLOC 0 // Change to 1 to use old stack allocator
+#ifndef S1C88_RALLOC_H
+#define S1C88_RALLOC_H 1
 
 enum
 {
-  /* S1C88 byte GPRs first — the ralloc2.cc tree-decomposition allocator only
-     assigns these four (num_regs == 4).  Pairs are adjacent, low byte first:
-     BA = A:B, HL = L:H.  IYL/IYH are never allocated (IY is not byte-
-     addressable) but are load-bearing as ASMOP_IY's byte-wise
-     representation; the phantom C/D/E are gone. */
+  /* The byte registers the allocator assigns: A, B, L, H.  IYL and IYH
+     only name the two bytes of IY inside asmops; IY is not byte addressable
+     and they are never allocated. */
   A_IDX = 0,
   B_IDX,
   L_IDX,
   H_IDX,
-  IYL_IDX,
-  IYH_IDX,
-#if DEBUG_FAKE_EXTRA_REGS
-  M_IDX,
-  N_IDX,
-  O_IDX,
-  P_IDX,
-  Q_IDX,
-  R_IDX,
-  S_IDX,
-  T_IDX,
-#endif
+  IY_BYTE0_IDX,
+  IY_BYTE1_IDX,
   CND_IDX,
 
   // These pairs are for internal use in code generation only.
   IY_IDX,
-  BC_IDX,
-  DE_IDX,
   HL_IDX
 };
 
 enum
 {
-  REG_PTR = 1,
   REG_GPR = 2,
-  REG_CND = 4,
-  REG_PAIR = 8
+  REG_CND = 4
 };
 
 /* definition for the registers */
 typedef struct reg_info
 {
   short type;                   /* can have value 
-                                   REG_GPR, REG_PTR or REG_CND */
+                                   REG_GPR or REG_CND */
   short rIdx;                   /* index into register table */
   char *name;                   /* name */
   unsigned isFree:1;            /* is currently unassigned  */
@@ -83,7 +63,6 @@ typedef struct reg_info
 
 extern reg_info *regsS1C88;
 
-void assignRegisters (eBBlock **, int);
 reg_info *s1c88_regWithIdx (int);
 
 void s1c88_assignRegisters (ebbIndex *);

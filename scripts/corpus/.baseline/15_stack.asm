@@ -2,7 +2,7 @@
 ; File Created by SDCC : free open source ISO C Compiler
 ;--------------------------------------------------------
 	
-	.optsdcc -ms1c88 sdcccall(1)
+	.optsdcc -ms1c88
 ;--------------------------------------------------------
 ; Public variables in this module
 ;--------------------------------------------------------
@@ -12,10 +12,7 @@
 	.globl _stacked_args
 	.globl _many_locals
 	.globl _sink
-	.globl __mulint
-;--------------------------------------------------------
-; special function registers
-;--------------------------------------------------------
+	.globl ___mulint
 ;--------------------------------------------------------
 ; ram data
 ;--------------------------------------------------------
@@ -24,6 +21,10 @@
 ; ram data
 ;--------------------------------------------------------
 	.area _INITIALIZED
+;--------------------------------------------------------
+; uninitialized external ram data
+;--------------------------------------------------------
+	.area _FARDATA
 ;--------------------------------------------------------
 ; absolute external ram data
 ;--------------------------------------------------------
@@ -35,6 +36,7 @@
 	.area _GSINIT
 	.area _GSFINAL
 	.area _GSINIT
+	.area _FAR
 ;--------------------------------------------------------
 ; Home
 ;--------------------------------------------------------
@@ -78,17 +80,17 @@ _many_locals::
 	ld	hl, 2 (sp)
 	ld	a, -14 (ix)
 	ld	b, -13 (ix)
-	bcall	__mulint
+	bcall	___mulint
 	ld	6 (sp), ba
 	ld	hl, 4 (sp)
 	ld	a, -12 (ix)
 	ld	b, -11 (ix)
-	bcall	__mulint
+	bcall	___mulint
 	ld	8 (sp), ba
 	ld	hl, 0 (sp)
 	ld	a, -10 (ix)
 	ld	b, -9 (ix)
-	bcall	__mulint
+	bcall	___mulint
 	ld	10 (sp), ba
 	ld	a, -8 (ix)
 	add	a, -6 (ix)
@@ -239,7 +241,7 @@ _recurse::
 	ld	h, b
 	ld	a, -2 (ix)
 	ld	b, -1 (ix)
-	bcall	__mulint
+	bcall	___mulint
 00103$:
 	ld	sp, ix
 	pop	ix

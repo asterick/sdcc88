@@ -2,7 +2,7 @@
 ; File Created by SDCC : free open source ISO C Compiler
 ;--------------------------------------------------------
 	
-	.optsdcc -ms1c88 sdcccall(1)
+	.optsdcc -ms1c88
 ;--------------------------------------------------------
 ; Public variables in this module
 ;--------------------------------------------------------
@@ -63,8 +63,8 @@
 	.globl _rd1
 	.globl _gfw
 	.globl _gff
-	.globl _fbuf
 	.globl _ftbl
+	.globl _fbuf
 	.globl _lp
 	.globl _np
 	.globl _fp
@@ -75,9 +75,6 @@
 	.globl _ip
 	.globl _q
 	.globl _p
-;--------------------------------------------------------
-; special function registers
-;--------------------------------------------------------
 ;--------------------------------------------------------
 ; ram data
 ;--------------------------------------------------------
@@ -109,27 +106,9 @@ _lp::
 ;--------------------------------------------------------
 ; uninitialized external ram data
 ;--------------------------------------------------------
-	.area _FAR
-_ftbl:
-	.db #0x01	; 1
-	.db #0x02	; 2
-	.db #0x03	; 3
-	.db #0x04	; 4
-	.db #0x05	; 5
-	.db #0x06	; 6
-	.db #0x07	; 7
-	.db #0x08	; 8
-_fbuf:
+	.area _FARDATA
+_fbuf::
 	.ds 4
-_gff:
-	.db 0xdb
-_gfw:
-	.db 0xbc
-	.db 0x0a
-	.db 0x38
-	.db 0x03
-	.db 0x34
-	.db 0x12
 ;--------------------------------------------------------
 ; absolute external ram data
 ;--------------------------------------------------------
@@ -141,6 +120,25 @@ _gfw:
 	.area _GSINIT
 	.area _GSFINAL
 	.area _GSINIT
+	.area _FAR
+_ftbl:
+	.db #0x01	; 1
+	.db #0x02	; 2
+	.db #0x03	; 3
+	.db #0x04	; 4
+	.db #0x05	; 5
+	.db #0x06	; 6
+	.db #0x07	; 7
+	.db #0x08	; 8
+_gff:
+	.db 0xdb
+_gfw:
+	.db 0xbc
+	.db 0x0a
+	.db 0x38
+	.db 0x03
+	.db 0x34
+	.db 0x12
 ;--------------------------------------------------------
 ; Home
 ;--------------------------------------------------------
@@ -752,15 +750,10 @@ _f2l::
 ; Function l2f
 ; ---------------------------------
 _l2f::
-	push	a
-	push	sc
-	ld	a, b
-	ld	h, l
-	ld	l, a
-	pop	sc
-	pop	a
 	ld	(_p+0), a
-	ld	(_p + 1), hl
+	ld	iy, #_p
+	ld	1 (iy), b
+	ld	2 (iy), l
 	ret
 ;	---------------------------------
 ; Function isr_far
@@ -1138,5 +1131,5 @@ __xinit__np:
 	.dw _buf
 __xinit__lp:
 ; generic printIvalPtr
-	.byte #0x45,#0x23,#0x01
+	.byte #0x45,#0x23,#0x00
 	.area _CABS (ABS)

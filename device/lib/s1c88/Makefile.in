@@ -1,0 +1,43 @@
+# libc/s1c88 Makefile
+
+srcdir 		= @srcdir@
+top_srcdir      = @top_srcdir@
+top_builddir 	= @top_builddir@
+abs_top_builddir = @abs_top_builddir@
+
+include $(srcdir)/../common_files.mk
+
+# user configuration
+VPATH  		= $(srcdir):$(std_lib_dirs)
+AS		= $(top_builddir)/bin/sdas88
+PORT_CRT	= crt0.rel
+LIB_TYPE	= @LIB_TYPE@
+LIB		= s1c88.lib
+
+# One default handler per cartridge interrupt vector, each its own library
+# member so that a program overriding a vector links only the remaining ones.
+IRQ_VECTORS = $(foreach n,1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26,irq_v$(n))
+
+PORT_SDCC = $(COMMON_SDCC) \
+  $(COMMON_SDCC_LL) \
+  _mulschar \
+  _muluchar \
+  __mulsint2slong \
+  __muluint2ulong \
+  $(IRQ_VECTORS)
+
+PORT_FLOAT = $(COMMON_FLOAT)
+
+PORT_LIBC = $(COMMON_LIBC) \
+  $(COMMON_LIBC_STRUCT_RET) \
+  __memcpy \
+  putchar
+
+PORT_LIBM = $(COMMON_LIBM)
+
+include $(srcdir)/../library_build.mk
+
+irq_v%.s:
+	printf '\t.module irq_v$*\n\t.globl _irq_v$*\n\t.area _CODE\n_irq_v$*::\n\trete\n' > $@
+
+.SECONDARY: $(addsuffix .s,$(IRQ_VECTORS))

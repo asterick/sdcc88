@@ -47,7 +47,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential flex bison m4 gawk libboost-dev zlib1g-dev python3 curl
+            build-essential flex bison m4 autoconf gawk libboost-dev zlib1g-dev python3 curl
 
       - name: Install 32-bit multilib + select -m32
         if: matrix.m32
@@ -61,7 +61,7 @@ jobs:
 
       - name: Install build dependencies (Homebrew)
         if: runner.os == 'macOS'
-        run: brew install boost bison flex gawk make bash
+        run: brew install boost bison flex gawk make bash autoconf
 
       # See ci.yml: Apple's stock bison/flex/make/bash are too old.
       - name: Put the Homebrew toolchain first on PATH
@@ -138,6 +138,7 @@ jobs:
             flex
             bison
             m4
+            autoconf
             gawk
             make
             patch
