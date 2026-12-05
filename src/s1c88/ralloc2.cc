@@ -620,17 +620,14 @@ static bool Ainst_ok(const assignment &a, unsigned short int i, const G_t &G, co
   if(ic->op == '=' && POINTER_SET (ic))
     return(dying_A || !(IS_BITVAR(getSpec(operandType (result))) || IS_BITVAR(getSpec(operandType (right)))));
 
-  if(1)
-    {
-      // Variable in A is not used by this instruction
-      if(ic->op == '+' && IS_ITEMP (left) && IS_ITEMP (IC_RESULT(ic)) && IS_OP_LITERAL (right) &&
-          ulFromVal (OP_VALUE_CONST (right)) == 1 &&
-          OP_KEY (IC_RESULT(ic)) == OP_KEY (IC_LEFT(ic)))
-        return(true);
+  // Variable in A is not used by this instruction
+  if(ic->op == '+' && IS_ITEMP (left) && IS_ITEMP (IC_RESULT(ic)) && IS_OP_LITERAL (right) &&
+      ulFromVal (OP_VALUE_CONST (right)) == 1 &&
+      OP_KEY (IC_RESULT(ic)) == OP_KEY (IC_LEFT(ic)))
+    return(true);
 
-      if(!result_in_A && !input_in_A)
-        return(false);
-    }
+  if(!result_in_A && !input_in_A)
+    return(false);
 
   // Last use of operand in A.
   if(input_in_A && dying_A)

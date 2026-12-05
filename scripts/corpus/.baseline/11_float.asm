@@ -212,7 +212,6 @@ _l2f::
 ; ---------------------------------
 _fcmp::
 	push	ix
-	ld	ix,sp
 	ld	iy, 7 (sp)
 	push	iy
 	ld	iy, 7 (sp)

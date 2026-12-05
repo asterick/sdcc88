@@ -220,7 +220,6 @@ _bget::
 	push	hl
 	add	hl, #0x000a
 	ld	iy, sp
-	add	iy, #0
 	ld	b, #0x04
 00103$:
 	ld	a, (hl)
@@ -239,7 +238,6 @@ _bget::
 ; ---------------------------------
 _passp::
 	push	ix
-	ld	ix,sp
 	ld	hl, 7 (sp)
 	inc	hl
 	ld	7 (sp), hl

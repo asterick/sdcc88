@@ -841,16 +841,6 @@ ld_cost (const asmop *op1, int offset1, const asmop *op2, int offset2, bool coun
                 cost2 (3, 19); // ld r, d(ix)
               return (3);
             }
-          if (0)
-            {
-              if (count)
-                {
-                  cost2 (1, 7); // ld a, (rr)
-                  if (!aopInReg (op1, 0, A_IDX))
-                    cost2 (1, 4); // ld r, a
-                }
-              return ((aopInReg (op1, 0, A_IDX) || op1type == AOP_DUMMY) ? 1 : 2);
-            }
         default:
           fprintf (stderr, "ld_cost op1: AOP_REG, op2: %d\n", (int) (op2type));
           wassert (0);
@@ -6256,7 +6246,7 @@ genPlus (iCode * ic)
       bool save_pair = FALSE;
       PAIR_ID pair;
 
-      if (getPairId (IC_RIGHT (ic)->aop) == PAIR_IY || 0 || 0 ||
+      if (getPairId (IC_RIGHT (ic)->aop) == PAIR_IY ||
           ic->left->aop->regs[IY_BYTE0_IDX] < 0 && ic->left->aop->regs[IY_BYTE1_IDX] < 0 && (ic->right->aop->type == AOP_IMMD || ic->right->aop->type == AOP_LIT))
         {
           operand *t = IC_RIGHT (ic);
@@ -6731,7 +6721,7 @@ genSub (const iCode *ic, asmop *result, asmop *left, asmop *right)
     }
 
   /* Use a decrement where possible. */
-  if (!maskedtopbyte && genMinusDec (ic, result, left, right) == TRUE)
+  if (!maskedtopbyte && genMinusDec (ic, result, left, right))
     return;
 
   size = IC_RESULT (ic)->aop->size;
@@ -10055,7 +10045,7 @@ shiftL2Left2Result (operand *left, operand *result, int shCount, const iCode *ic
         cheapMove (result->aop, 0, lowbyte, 0, true);
       return;
     }
-  if ((result->aop->type == AOP_HL || result->aop->type == AOP_IY) && (left->aop->type == AOP_HL || left->aop->type == AOP_IY) && isPairDead (PAIR_HL, ic) && (shCount > 1 || !sameRegs (result->aop, left->aop)) || isPairDead (PAIR_HL, ic) && 0 && 1)
+  if ((result->aop->type == AOP_HL || result->aop->type == AOP_IY) && (left->aop->type == AOP_HL || left->aop->type == AOP_IY) && isPairDead (PAIR_HL, ic) && (shCount > 1 || !sameRegs (result->aop, left->aop)))
     {
       shiftaop = ASMOP_HL;
       genMove (ASMOP_HL, left->aop, isRegDead (A_IDX, ic), true, true);
@@ -12373,11 +12363,7 @@ genPointerGet (const iCode *ic)
       goto release;
     }
 
-  if (!surviving_a && (0 || 0) && isPairDead (getPairId (left->aop), ic) && abs(rightval) <= 2 && !bit_field && size < 2) // Use inc ss (size < 2 condition to avoid overwriting pair with result)
-    pair = getPairId (left->aop);
-
-  if ((0 || 0) && result->aop->type == AOP_STK && !rightval
-      || getPairId (left->aop) == PAIR_IY && SPEC_BLEN (getSpec (operandType (result))) < 8 && rightval_in_range)
+  if (getPairId (left->aop) == PAIR_IY && SPEC_BLEN (getSpec (operandType (result))) < 8 && rightval_in_range)
     pair = getPairId (left->aop);
   else
     {
@@ -12391,15 +12377,6 @@ genPointerGet (const iCode *ic)
         {
           emit2 ("ld %s, %s", _pairs[pair].name, aopGetLitWordLong (left->aop, rightval, TRUE));
           regalloc_dry_run_cost += 3;
-          spillPair (pair);
-          rightval = 0;
-        }
-      else if (pair == PAIR_HL && rightval > 2 && (0 || 0)) // Cheaper than moving to hl followed by offset adjustment.
-        {
-          emit2 ("ld hl, !immed%d", rightval);
-          cost2 (3, 10);
-          emit2 ("add hl, %s", _pairs[getPairId (left->aop)].name);
-          cost2 (1, 11);
           spillPair (pair);
           rightval = 0;
         }
@@ -12454,9 +12431,7 @@ genPointerGet (const iCode *ic)
 
   offsetPair (pair, rightval);
 
-  if (pair == PAIR_HL
-           || ((0 || 0)
-               && result->aop->type == AOP_STK))
+  if (pair == PAIR_HL)
     {
       size = result->aop->size;
       offset = 0;
@@ -13226,7 +13201,7 @@ genIfx (iCode *ic, iCode *popIc)
       goto release;
     }
   else if (cond->aop->size == 1 && !isRegDead (A_IDX, ic) &&
-    (aopInReg (cond->aop, 0, B_IDX) || 0 || 0 || 0 || aopInReg (cond->aop, 0, H_IDX) || aopInReg (cond->aop, 0, L_IDX)))
+    (aopInReg (cond->aop, 0, B_IDX) || aopInReg (cond->aop, 0, H_IDX) || aopInReg (cond->aop, 0, L_IDX)))
     {
       emit3 (A_INC, cond->aop, 0);
       emit3 (A_DEC, cond->aop, 0);
@@ -13534,7 +13509,7 @@ genCast (const iCode *ic)
       genMove_o (result->aop, 0, right->aop, 0, right->aop->size, !surviving_a, isPairDead (PAIR_HL, ic), isPairDead (PAIR_IY, ic), true);
       surviving_a |= (result->aop->regs[A_IDX] >= 0 && result->aop->regs[A_IDX] < right->aop->size);
       bool hl_dead = isPairDead (PAIR_HL, ic) && (result->aop->regs[L_IDX] < 0 || result->aop->regs[L_IDX] >= right->aop->size) && (result->aop->regs[H_IDX] < 0 || result->aop->regs[H_IDX] >= right->aop->size);
-      bool iy_dead = true && (result->aop->regs[IY_BYTE0_IDX] < 0 || result->aop->regs[IY_BYTE0_IDX] >= right->aop->size) && (result->aop->regs[IY_BYTE1_IDX] < 0 || result->aop->regs[IY_BYTE1_IDX] >= right->aop->size);
+      bool iy_dead = (result->aop->regs[IY_BYTE0_IDX] < 0 || result->aop->regs[IY_BYTE0_IDX] >= right->aop->size) && (result->aop->regs[IY_BYTE1_IDX] < 0 || result->aop->regs[IY_BYTE1_IDX] >= right->aop->size);
       /* A zero fill into memory goes through A, so preserve a live A. */
       if (surviving_a && !pushed_a)
         _push (PAIR_A_SC), pushed_a = true;
@@ -13544,7 +13519,7 @@ genCast (const iCode *ic)
     {
       bool maskedtopbyte = IS_BITINT (resulttype) && (SPEC_BITINTWIDTH (resulttype) % 8) && SPEC_USIGN (resulttype);
       genMove_o (result->aop, 0, right->aop, 0, right->aop->size - 1, !surviving_a, isPairDead (PAIR_HL, ic), isPairDead (PAIR_IY, ic), true);
-      bool iy_dead = true && (result->aop->regs[IY_BYTE0_IDX] < 0 || result->aop->regs[IY_BYTE0_IDX] >= right->aop->size) && (result->aop->regs[IY_BYTE1_IDX] < 0 || result->aop->regs[IY_BYTE1_IDX] >= right->aop->size);
+      bool iy_dead = (result->aop->regs[IY_BYTE0_IDX] < 0 || result->aop->regs[IY_BYTE0_IDX] >= right->aop->size) && (result->aop->regs[IY_BYTE1_IDX] < 0 || result->aop->regs[IY_BYTE1_IDX] >= right->aop->size);
       bool hl_dead = isPairDead (PAIR_HL, ic) && (result->aop->regs[L_IDX] < 0 || result->aop->regs[L_IDX] >= right->aop->size) && (result->aop->regs[H_IDX] < 0 || result->aop->regs[H_IDX] >= right->aop->size);
       if (result->aop->type == AOP_REG && right->aop->type == AOP_REG && // Overwritten last byte of right operand
         result->aop->regs[right->aop->aopu.aop_reg[right->aop->size - 1]->rIdx] >= 0 && result->aop->regs[right->aop->aopu.aop_reg[right->aop->size - 1]->rIdx] < right->aop->size - 1)

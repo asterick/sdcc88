@@ -82,8 +82,7 @@ _isr_calls::
 	push	a
 	ld	ep, #0x00
 	ld	a, #0x01
-	ld	iy, #_hw
-	ld	0 (iy), a
+	ld	(#_hw),a
 	bcall	_handler
 	pop	a
 	ld	ep, a

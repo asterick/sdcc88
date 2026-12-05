@@ -99,7 +99,6 @@ _get_l::
 	push	hl
 	push	hl
 	ld	iy, sp
-	add	iy, #0
 	ld	b, #0x04
 00103$:
 	ld	a, (hl)
@@ -118,7 +117,6 @@ _get_l::
 ; ---------------------------------
 _set_l::
 	push	ix
-	ld	ix,sp
 	push	hl
 	pop	iy
 	ld	hl, sp

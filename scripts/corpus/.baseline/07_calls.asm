@@ -111,9 +111,7 @@ _call4::
 ; ---------------------------------
 _chain::
 	bcall	_ext_i
-	ld	l, a
 	bcall	_ext_i
-	ld	l, a
 	bjump	_ext_i
 	ret
 ;	---------------------------------
@@ -183,14 +181,9 @@ _nested::
 	ld	hl, iy
 	ld	-2 (ix), l
 	ld	-1 (ix), h
-	ld	iy, hl
-	pop	hl
-	push	hl
 	bcall	_ext_i
 	ld	2 (sp), ba
-	pop	hl
-	ld	a, l
-	ld	b, h
+	pop	ba
 	bcall	_ext_i
 	ld	l, a
 	ld	h, b

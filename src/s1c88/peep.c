@@ -32,11 +32,7 @@
 
 #define NOTUSEDERROR() do {werror(E_INTERNAL_ERROR, __FILE__, __LINE__, "error in notUsed()");} while(0)
 
-#if 0
-#define D(_s) { printf _s; fflush(stdout); }
-#else
 #define D(_s)
-#endif
 
 #define ISINST(l, i) (!STRNCASECMP((l), (i), sizeof(i) - 1) && (!(l)[sizeof(i) - 1] || isspace((unsigned char)((l)[sizeof(i) - 1]))))
 
@@ -69,9 +65,6 @@ unvisitLines (lineNode *pl)
   for (; pl; pl = pl->next)
     pl->visited = FALSE;
 }
-
-#define AOP(op) op->aop
-#define AOP_SIZE(op) AOP(op)->size
 
 /*-----------------------------------------------------------------*/
 /* incLabelJmpToCount - increment counter "jmpToCount" in entry    */
@@ -163,6 +156,42 @@ static bool argCont(const char *arg, const char *what)
   const char *found = StrStr(arg, what);
 
   return(found && found < end);
+}
+
+/* The operands of a jump (jp, jrs, jrl, bjump) or of a call (call, cars,
+   carl, bcall); 0 for any other instruction. */
+static const char *
+jumpArg(const lineNode *pl)
+{
+  static const char *const inst[] = {"jp", "jrs", "jrl", "bjump"};
+
+  for(unsigned int i = 0; i < sizeof(inst) / sizeof(inst[0]); i++)
+    if(!STRNCASECMP(pl->line, inst[i], strlen(inst[i])) && isspace((unsigned char)(pl->line[strlen(inst[i])])))
+      return pl->line + strlen(inst[i]);
+  return 0;
+}
+
+static const char *
+callArg(const lineNode *pl)
+{
+  static const char *const inst[] = {"call", "cars", "carl", "bcall"};
+
+  for(unsigned int i = 0; i < sizeof(inst) / sizeof(inst[0]); i++)
+    if(!STRNCASECMP(pl->line, inst[i], strlen(inst[i])) && isspace((unsigned char)(pl->line[strlen(inst[i])])))
+      return pl->line + strlen(inst[i]);
+  return 0;
+}
+
+/* The function an unconditional jump or call names, if any. */
+static const symbol *
+targetFunction(const char *arg)
+{
+  while(isspace((unsigned char)(*arg)))
+    arg++;
+  if(*arg != '_')
+    return 0;
+  const symbol *f = findSym (SymbolTab, 0, arg + 1);
+  return (f && IS_FUNC (f->type)) ? f : 0;
 }
 
 static bool
@@ -258,8 +287,12 @@ s1c88MightReadFlag(const lineNode *pl, const char *what)
      ISINST(pl->line, "sra") ||
      ISINST(pl->line, "srl") ||
      ISINST(pl->line, "neg") ||
+     ISINST(pl->line, "sll") ||
+     ISINST(pl->line, "swap") ||
      ISINST(pl->line, "mlt") ||
      ISINST(pl->line, "div") ||
+     ISINST(pl->line, "djr") ||
+     ISINST(pl->line, "ret") ||
      ISINST(pl->line, "halt"))
     return false;
 
@@ -273,14 +306,11 @@ s1c88MightReadFlag(const lineNode *pl, const char *what)
      ISINST(pl->line, "ex"))
     return false;
 
-  if(ISINST(pl->line, "jp"))
-    return (strchr(pl->line, ',') && s1c88MightReadFlagCondition(pl->line + 2, what));
-
-  if(ISINST(pl->line, "call"))
-    return (strchr(pl->line, ',') && s1c88MightReadFlagCondition(pl->line + 4, what));
-
-  if(ISINST(pl->line, "ret"))
-    return (pl->line[3] == '\t' && s1c88MightReadFlagCondition(pl->line + 3, what));
+  const char *arg = jumpArg(pl);
+  if(!arg)
+    arg = callArg(pl);
+  if(arg)
+    return (strchr(pl->line, ',') && s1c88MightReadFlagCondition(arg, what));
 
   return true; // Fail-safe: we have no idea what happens at this line, so assume it might read anything.
 }
@@ -288,13 +318,13 @@ s1c88MightReadFlag(const lineNode *pl, const char *what)
 static bool
 s1c88MightRead(const lineNode *pl, const char *what)
 {
-  if(ISINST(pl->line, "call") && strcmp(what, "sp") == 0)
+  if(callArg(pl) && strcmp(what, "sp") == 0)
     return TRUE;
 
-  if(ISINST(pl->line, "call") && strchr(pl->line, ',') == 0)
+  if(callArg(pl) && strchr(pl->line, ',') == 0)
     {
-      const symbol *f = findSym (SymbolTab, 0, pl->line + 6);
-      if (f && IS_FUNC (f->type))
+      const symbol *f = targetFunction (callArg(pl));
+      if (f)
         return s1c88IsParmInCall(f->type, what);
       else // Fallback needed for calls through function pointers and for calls to literal addresses.
         return s1c88MightBeParmInCallFromCurrentFunction(what);
@@ -428,12 +458,20 @@ s1c88MightRead(const lineNode *pl, const char *what)
     }
   if(ISINST(pl->line, "rlc") ||
      ISINST(pl->line, "sla") ||
+     ISINST(pl->line, "sll") ||
      ISINST(pl->line, "rrc") ||
      ISINST(pl->line, "sra") ||
      ISINST(pl->line, "srl"))
     {
       return(argCont(pl->line + 4, what));
     }
+
+  if(ISINST(pl->line, "swap"))
+    return(argCont(pl->line + 5, what));
+
+  /* djr decrements b and branches while it is not zero. */
+  if(ISINST(pl->line, "djr"))
+    return(!strcmp(what, "b"));
 
   // bit reg, #mask reads its first operand.
   if(ISINST(pl->line, "bit"))
@@ -444,7 +482,7 @@ s1c88MightRead(const lineNode *pl, const char *what)
   if (ISINST(pl->line, "nop") || ISINST(pl->line, "halt"))
     return(false);
 
-  if(ISINST(pl->line, "jp"))
+  if(jumpArg(pl))
     return(false);
 
   return(true);
@@ -453,17 +491,13 @@ s1c88MightRead(const lineNode *pl, const char *what)
 static bool
 s1c88UncondJump(const lineNode *pl)
 {
-  if(ISINST(pl->line, "jp") && strchr(pl->line, ',') == 0)
-    return TRUE;
-  return FALSE;
+  return jumpArg(pl) && strchr(pl->line, ',') == 0;
 }
 
 static bool
 s1c88CondJump(const lineNode *pl)
 {
-  if(ISINST(pl->line, "jp") && strchr(pl->line, ',') != 0)
-    return TRUE;
-  return FALSE;
+  return jumpArg(pl) && strchr(pl->line, ',') != 0 || ISINST(pl->line, "djr");
 }
 
 static bool
@@ -535,8 +569,7 @@ s1c88SurelyWritesFlag(const lineNode *pl, const char *what)
     }
 
   // according to calling convention caller has to save flags
-  if(ISINST(pl->line, "ret") ||
-     ISINST(pl->line, "call"))
+  if(ISINST(pl->line, "ret") || callArg(pl))
     return true;
 
   if(ISINST(pl->line, "ex") ||
@@ -558,10 +591,10 @@ static bool
 callSurelyWrites (const lineNode *pl, const char *what)
 {
   const symbol *f = 0;
-  if (ISINST(pl->line, "call") && !strchr(pl->line, ','))
-    f = findSym (SymbolTab, 0, pl->line + 6);
-  else if (ISINST(pl->line, "jp") && !strchr(pl->line, ','))
-    f = findSym (SymbolTab, 0, pl->line + 4);
+  if (callArg(pl) && !strchr(pl->line, ','))
+    f = targetFunction (callArg(pl));
+  else if (jumpArg(pl) && !strchr(pl->line, ','))
+    f = targetFunction (jumpArg(pl));
 
   const bool *preserved_regs;
 
@@ -573,7 +606,7 @@ callSurelyWrites (const lineNode *pl, const char *what)
 
   if(f)
     preserved_regs = f->type->funcAttrs.preserved_regs;
-  else if (ISINST(pl->line, "call"))
+  else if (callArg(pl))
     preserved_regs = s1c88_regs_preserved_in_calls_from_current_function;
   else // Err on the safe side for jp - might not be a function call, might e.g. be a jump table.
     return (false);
@@ -616,7 +649,7 @@ s1c88SurelyWrites (const lineNode *pl, const char *what)
 
   if(ISINST(pl->line, "pop") && strstr(pl->line + 4, what))
     return(true);
-  if (ISINST(pl->line, "call") && strchr(pl->line, ',') == 0)
+  if (callArg(pl) && strchr(pl->line, ',') == 0)
     return (callSurelyWrites (pl, what));
 
   if(strcmp(pl->line, "ret") == 0)
@@ -645,9 +678,6 @@ s1c88SurelyReturns(const lineNode *pl)
 /*    const char *pReg                                             */
 /*       points to a register (e.g. "a"). scan4op() tests for      */
 /*       read or write operations with this register               */
-/*    const char *untilOp                                          */
-/*       points to NULL or a opcode (e.g. "push").                 */
-/*       scan4op() returns if it hits this opcode.                 */
 /*    lineNode **plCond                                            */
 /*       If a conditional branch is met plCond points to the       */
 /*       lineNode of the conditional branch                        */
@@ -667,8 +697,7 @@ s1c88SurelyReturns(const lineNode *pl)
 /*       ret "terminates" a scan.                                  */
 /*-----------------------------------------------------------------*/
 static S4O_RET
-scan4op (lineNode **pl, const char *what, const char *untilOp,
-         lineNode **plCond)
+scan4op (lineNode **pl, const char *what, lineNode **plCond)
 {
   bool isFlag = (strlen(what) == 2 && what[1] == 'f');
   for (; *pl; *pl = (*pl)->next)
@@ -714,7 +743,7 @@ scan4op (lineNode **pl, const char *what, const char *untilOp,
           lineNode *tlbl = findLabel (*pl);
           if (!tlbl) // jp could be a tail call.
             {
-              const symbol *f = findSym (SymbolTab, 0, (*pl)->line + 4);
+              const symbol *f = targetFunction (jumpArg (*pl));
               if (f && s1c88IsParmInCall(f->type, what))
                 {
                   D (("S4O_RD_OP\n"));
@@ -784,7 +813,7 @@ doTermScan (lineNode **pl, const char *what)
 
   for (;; *pl = (*pl)->next)
     {
-      switch (scan4op (pl, what, NULL, &plConditional))
+      switch (scan4op (pl, what, &plConditional))
         {
           case S4O_TERM:
           case S4O_VISITED:
@@ -935,9 +964,6 @@ s1c88canAssign (const char *op1, const char *op2, const char *exotic)
   // 8-bit regs can be assigned to each other directly.
   if(isReg(dst) && isReg(src))
     return true;
-  // Immediates can be loaded into 8-bit registers.
-  if(isReg(dst) && src[0] == '#')
-    return true;
 
   // Same if at most one of them is (hl).
   if ((isReg(dst)) && !strcmp(src, "(hl)"))
@@ -945,13 +971,8 @@ s1c88canAssign (const char *op1, const char *op2, const char *exotic)
   if (!strcmp(dst, "(hl)") && (isReg(src)))
     return TRUE;
 
-  // Can load immediate values directly into registers and register pairs.
-  if((isReg(dst) || isRegPair(dst) || !strcmp(src, "sp")) && src[0] == '#')
-    return TRUE;
-
-  if((!strcmp(dst, "a") || ((isRegPair(dst) || !strcmp(src, "sp")))) && !strncmp(src, "(#", 2))
-    return TRUE;
-  if(!strncmp(dst, "(#", 2) && (!strcmp(src, "a") || (isRegPair(src)) || !strcmp(src, "sp")))
+  // Can load immediate values directly into registers, register pairs and sp.
+  if((isReg(dst) || isRegPair(dst) || !strcmp(dst, "sp")) && src[0] == '#')
     return TRUE;
 
   // Can load immediate values directly into (hl).
@@ -1073,7 +1094,7 @@ s1c88_opclass (const char *op)
       if (!STRNCASECMP (op, "sp", 2))
         return OPC_SP;
       if (!STRNCASECMP (op, "ba", 2) || !STRNCASECMP (op, "hl", 2) || !STRNCASECMP (op, "ix", 2) ||
-          !STRNCASECMP (op, "iy", 2) || !STRNCASECMP (op, "pc", 2))
+          !STRNCASECMP (op, "iy", 2))
         return OPC_R16;
       if (!STRNCASECMP (op, "br", 2) || !STRNCASECMP (op, "sc", 2) || !STRNCASECMP (op, "ep", 2) ||
           !STRNCASECMP (op, "xp", 2) || !STRNCASECMP (op, "yp", 2) || !STRNCASECMP (op, "nb", 2) ||
@@ -1291,7 +1312,7 @@ s1c88instructionSize (lineNode *pl)
   if(ISINST(pl->line, "djr"))
     return(2);
 
-  if(ISINST(pl->line, "jp"))
+  if(ISINST(pl->line, "jp") && op1start)
     {
       if(!STRNCASECMP(op1start, "(hl)", 4) || !STRNCASECMP(op1start, "hl", 2))
         return(1);	/* jp hl: F4 */
@@ -1363,8 +1384,6 @@ s1c88instructionSize (lineNode *pl)
 
 bool s1c88symmParmStack (const char *name)
 {
-  if (!strcmp (name, "___sdcc_enter_ix"))
-   return false;
   return s1c88_symmParm_in_calls_from_current_function;
 }
 

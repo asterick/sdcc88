@@ -814,7 +814,7 @@ packRegisters (eBBlock * ebp)
 
   D (D_ALLOC, ("packRegisters: entered.\n"));
 
-  while (1 && !DISABLE_PACK_ASSIGN)
+  while (!DISABLE_PACK_ASSIGN)
     {
       change = 0;
       /* look for assignments of the form */

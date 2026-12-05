@@ -257,7 +257,6 @@ _multi::
 	ld	hl, iy
 	ld	-6 (ix), l
 	ld	-5 (ix), h
-	ld	iy, hl
 	pop	hl
 	ld	a, -2 (ix)
 	ld	hl, #_gi1

@@ -120,7 +120,6 @@ _ms_wide::
 _ms_keep::
 	ld	b, a
 	ld	l, b
-	xor	a, a
 	push	b
 	ld	a, l
 	ld	hl, #_buf
