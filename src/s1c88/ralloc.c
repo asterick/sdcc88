@@ -1134,6 +1134,7 @@ farObjectAddress (eBBlock *ebp, iCode *ip, operand *op)
   iCode *ic = newiCode (ADDRESS_OF, operandFromOperand (op), operandFromLit (0));
   IC_RESULT (ic) = newiTempOperand (ptype, 1);
   IC_RESULT (ic)->isaddr = 0;
+  OP_DEFS (IC_RESULT (ic)) = bitVectSetBit (OP_DEFS (IC_RESULT (ic)), ic->key);
   if (ebp->sch == ip)
     ebp->sch = ic;
   addiCodeToeBBlock (ebp, ic, ip);
@@ -1170,6 +1171,9 @@ readFarObject (eBBlock *ebp, iCode *ic, operand **use)
 
   iCode *get = newiCode (GET_VALUE_AT_ADDRESS, ptr, operandFromLit (0));
   IC_RESULT (get) = value;
+  OP_USES (ptr) = bitVectSetBit (OP_USES (ptr), get->key);
+  OP_DEFS (value) = bitVectSetBit (OP_DEFS (value), get->key);
+  OP_USES (value) = bitVectSetBit (OP_USES (value), ic->key);
   addiCodeToeBBlock (ebp, get, ic);
 
   *use = operandFromOperand (value);
@@ -1201,6 +1205,9 @@ writeFarObject (eBBlock *ebp, iCode *ic)
   ptr->isaddr = 1;
   IC_RESULT (set) = ptr;
   IC_RESULT (ic) = value;
+  OP_USES (ptr) = bitVectSetBit (OP_USES (ptr), set->key);
+  OP_DEFS (value) = bitVectSetBit (OP_DEFS (value), ic->key);
+  OP_USES (value) = bitVectSetBit (OP_USES (value), set->key);
 }
 
 /*-----------------------------------------------------------------*/
@@ -1235,6 +1242,7 @@ accessFarObjectsByPointer (eBBlock **ebbs, int count)
             operand *ptr = operandFromOperand (farObjectAddress (ebbs[i], ic, IC_RESULT (ic)));
             ptr->isaddr = 1;
             IC_RESULT (ic) = ptr;
+            OP_USES (ptr) = bitVectSetBit (OP_USES (ptr), ic->key);
             continue;
           }
         if (ic->op == '=' && !POINTER_SET (ic) && isFarObject (IC_RIGHT (ic)) && IS_ITEMP (IC_RESULT (ic)))
@@ -1244,6 +1252,7 @@ accessFarObjectsByPointer (eBBlock **ebbs, int count)
             ic->op = GET_VALUE_AT_ADDRESS;
             IC_LEFT (ic) = ptr;
             IC_RIGHT (ic) = operandFromLit (0);
+            OP_USES (ptr) = bitVectSetBit (OP_USES (ptr), ic->key);
             continue;
           }
 
