@@ -736,7 +736,6 @@ s1c88_emitDebuggerSymbol (const char *debugSym)
   genLine.lineElement.isDebug = 0;
 }
 
-// Todo: Handle IY correctly.
 static unsigned char
 ld_cost (const asmop *op1, int offset1, const asmop *op2, int offset2, bool count)
 {
@@ -2069,7 +2068,6 @@ aopGetLitWordLong (const asmop *aop, int offset, bool with_hash)
     default:
       dbuf_destroy (&dbuf);
       wassertl (0, "aopGetLitWordLong got unsupported aop->type");
-      exit (0);
     }
   return dbuf_c_str (&dbuf);
 }
@@ -2413,7 +2411,6 @@ fetchPairLong (PAIR_ID pairId, asmop *aop, const iCode *ic, int offset)
           _push (pairId);
           _push (extrapair);
         }
-      /* Todo: Use even cheaper ex hl, (sp) and ex iy, (sp) when possible. */
       else if (aop->size - offset >= 2 && (aop->type == AOP_STK || aop->type == AOP_EXSTK) && (!regalloc_dry_run || aop->aopu.aop_stk > 0) && (aop->aopu.aop_stk + offset + _G.stack.offset + (aop->aopu.aop_stk > 0 ? _G.stack.param_offset : 0) + _G.stack.pushed) == 0)
         {
           _pop (pairId);
@@ -2452,10 +2449,8 @@ fetchPairLong (PAIR_ID pairId, asmop *aop, const iCode *ic, int offset)
               /* IY cannot be loaded bytewise: load a pair and transfer it. */
               genMove_o (id == PAIR_HL ? ASMOP_HL : ASMOP_BA, 0, aop, offset, 2, false, false, false, false);
 
-              {
-                  _push (id);
-                  _pop (PAIR_IY);
-                }
+              _push (id);
+              _pop (PAIR_IY);
               if (isUsed)
                 _pop (id);
             }
@@ -2544,10 +2539,8 @@ setupPairFromSP (PAIR_ID id, int offset)
   else
     {
       emit2 ("!ldahlsp", offset);
-      {
-          cost2 (3, 10);
-          cost2 (1, 11);
-        }
+      cost2 (3, 10);
+      cost2 (1, 11);
     }
 
   if (_G.preserveCarry)
@@ -2786,25 +2779,9 @@ aopGet (asmop *aop, int offset, bool bit16)
           break;
 
         case AOP_STK:
-
-          if (aop->type == AOP_EXSTK)
-            {
-              pointPairToAop (PAIR_HL, aop, offset);
-              dbuf_tprintf (&dbuf, "!*hl");
-            }
-          else if (_G.omitFramePtr)
-            {
-              if (aop->aopu.aop_stk >= 0)
-                offset += _G.stack.param_offset;
-              setupPair (PAIR_IX, aop, offset);
-              dbuf_tprintf (&dbuf, "!*ixx", offset);
-            }
-          else
-            {
-              if (aop->aopu.aop_stk >= 0)
-                offset += _G.stack.param_offset;
-              dbuf_tprintf (&dbuf, "!*ixx", aop->aopu.aop_stk + offset);
-            }
+          if (aop->aopu.aop_stk >= 0)
+            offset += _G.stack.param_offset;
+          dbuf_tprintf (&dbuf, "!*ixx", aop->aopu.aop_stk + offset);
           break;
 
         case AOP_CRY:
@@ -2832,7 +2809,6 @@ aopGet (asmop *aop, int offset, bool bit16)
         default:
           dbuf_destroy (&dbuf);
           wassertl (0, "aopGet got unsupported aop->type");
-          exit (0);
         }
     }
   return dbuf_c_str (&dbuf);
@@ -2956,38 +2932,16 @@ aopPut (asmop *aop, const char *s, int offset)
       break;
 
     case AOP_STK:
-      if (aop->type == AOP_EXSTK)
+      if (aop->aopu.aop_stk >= 0)
+        offset += _G.stack.param_offset;
+      /* An indexed store takes a register only; anything else goes through a. */
+      if (!canAssignToPtr (s) || isConstantString (s))
         {
-          if (!strcmp (s, "!*hl") || !strcmp (s, "(hl)") || !strcmp (s, "[hl]"))
-            {
-              emit2 ("ld a, !*hl");
-              s = "a";
-            }
-          pointPairToAop (PAIR_HL, aop, offset);
-          if (!canAssignToPtr (s))
-            {
-              emit2 ("ld a, %s", s);
-              emit2 ("ld !*hl, a");
-            }
-          else
-            emit2 ("ld !*hl, %s", s);
+          emit2 ("ld a, %s", s);
+          emit2 ("ld !*ixx, a", aop->aopu.aop_stk + offset);
         }
       else
-        {
-          if (aop->aopu.aop_stk >= 0)
-            offset += _G.stack.param_offset;
-          /* No LD [IX+d], #n (only [HL] takes an immediate): immediates and
-             non-register sources go through A. */
-          if (!canAssignToPtr (s) || isConstantString (s))
-            {
-              emit2 ("ld a, %s", s);
-              emit2 ("ld !*ixx, a", aop->aopu.aop_stk + offset);
-            }
-          else
-            {
-              emit2 ("ld !*ixx, %s", aop->aopu.aop_stk + offset, s);
-            }
-        }
+        emit2 ("ld !*ixx, %s", aop->aopu.aop_stk + offset, s);
       break;
 
     case AOP_CRY:
@@ -3020,7 +2974,6 @@ aopPut (asmop *aop, const char *s, int offset)
     default:
       dbuf_destroy (&dbuf);
       werror (E_INTERNAL_ERROR, __FILE__, __LINE__, "aopPut got unsupported aop->type");
-      exit (0);
     }
   dbuf_destroy (&dbuf);
 }
@@ -3764,10 +3717,6 @@ skip_byte:
 
   a_free = a_dead && (result->regs[A_IDX] < 0 || result->regs[A_IDX] >= roffset + source->size);
 
-  // Place leading zeroes.
-
-  // todo
-
   if (cached_byte != -1)
     cheapMove (result, roffset + cached_byte, ASMOP_A, 0, true);
 
@@ -4145,7 +4094,7 @@ outBitC (operand *result)
   if (result->aop->type == AOP_CRY)
     {
       if (!IS_OP_RUONLY (result) && !regalloc_dry_run)
-        aopPut (result->aop, "c", 0);  // Todo: Cost.
+        aopPut (result->aop, "c", 0);
     }
   else
     {
@@ -5604,7 +5553,6 @@ genRet (const iCode *ic)
             IC_LEFT (ic)->aop->aopu.aop_stk + (IC_LEFT (ic)->aop->aopu.aop_stk >
                 0 ? _G.stack.param_offset : 0);
           sp_offset = fp_offset + _G.stack.pushed + _G.stack.offset;
-          // TODO: find out if offset is okay
           emit2 ("!ldahlsp", sp_offset);
           spillPair (PAIR_HL);
           regalloc_dry_run_cost += 4;
@@ -5936,27 +5884,25 @@ setupToPreserveCarry (asmop *result, asmop *left, asmop *right, const iCode *ic)
       return;
     }
 
-  {
-      if (couldDestroyCarry (right) && couldDestroyCarry (result))
-        {
-          shiftIntoPair (PAIR_HL, right);
-          /* check result again, in case right == result */
-          if (couldDestroyCarry (result))
-            /* left == result (in-place) or left is carry-safe: left shares
-               the IY pointer / needs none. */
-            shiftIntoPair (PAIR_IY, result);
-        }
-      else if (couldDestroyCarry (right))
-        {
-          if (getPairId (result) == PAIR_HL)
-            _G.preserveCarry = TRUE;
-          else
-            shiftIntoPair (PAIR_HL, right);
-        }
-      else if (couldDestroyCarry (result))
-        {
-          shiftIntoPair (PAIR_HL, result);
-        }
+  if (couldDestroyCarry (right) && couldDestroyCarry (result))
+    {
+      shiftIntoPair (PAIR_HL, right);
+      /* check result again, in case right == result */
+      if (couldDestroyCarry (result))
+        /* left == result (in-place) or left is carry-safe: left shares
+           the IY pointer / needs none. */
+        shiftIntoPair (PAIR_IY, result);
+    }
+  else if (couldDestroyCarry (right))
+    {
+      if (getPairId (result) == PAIR_HL)
+        _G.preserveCarry = TRUE;
+      else
+        shiftIntoPair (PAIR_HL, right);
+    }
+  else if (couldDestroyCarry (result))
+    {
+      shiftIntoPair (PAIR_HL, result);
     }
 }
 
@@ -13226,15 +13172,13 @@ genJumpTab (const iCode *ic)
   cost2 (1, 11);
   spillPair (PAIR_HL);
 
-  {
-      emit2 ("ld a, !*hl");
-      cost2 (1, 7);
-      emit2 ("inc hl");
-      cost2 (1, 6);
-      emit2 ("ld h, !*hl");
-      cost2 (1, 7);
-      emit3 (A_LD, ASMOP_L, ASMOP_A);
-    }
+  emit2 ("ld a, !*hl");
+  cost2 (1, 7);
+  emit2 ("inc hl");
+  cost2 (1, 6);
+  emit2 ("ld h, !*hl");
+  cost2 (1, 7);
+  emit3 (A_LD, ASMOP_L, ASMOP_A);
 
   if (pushed_pair)
     _pop (pair);
@@ -13361,17 +13305,15 @@ genCast (const iCode *ic)
       /* Extend the sign. */
       emit3 (A_RLC, ASMOP_A, 0);
 
-      {
-          emit3 (A_SBC, ASMOP_A, ASMOP_A);
-          while (size--)
+      emit3 (A_SBC, ASMOP_A, ASMOP_A);
+      while (size--)
+        {
+          if (!size && maskedtopbyte) // For casts from signed integers to wider unsigned _BitInt
             {
-              if (!size && maskedtopbyte) // For casts from signed integers to wider unsigned _BitInt
-                {
-                  emit2 ("and a, #0x%02x", topbytemask);
-                  cost2 (2, 7);
-                }
-              cheapMove (result->aop, offset++, ASMOP_A, 0, true);
+              emit2 ("and a, #0x%02x", topbytemask);
+              cost2 (2, 7);
             }
+          cheapMove (result->aop, offset++, ASMOP_A, 0, true);
         }
     }
 

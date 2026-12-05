@@ -210,14 +210,12 @@ _finaliseOptions (void)
   port->mem.default_local_map = data;
   port->mem.default_globl_map = data;
 
-  /* Forced frame pointer omission is not supported; the register allocator
-     omits the frame pointer by itself where that is safe. */
+  /* The register allocator omits the frame pointer by itself where that is
+     safe; omission cannot be forced. */
   if (options.omitFramePtr)
     {
-      fprintf (stderr,
-               "error: --fomit-frame-pointer is not supported by the s1c88 port "
-               "(the allocator already omits the frame pointer automatically where profitable)\n");
-      exit (EXIT_FAILURE);
+      werror (W_UNKNOWN_OPTION, "--fomit-frame-pointer");
+      options.omitFramePtr = false;
     }
 
   _setValues ();

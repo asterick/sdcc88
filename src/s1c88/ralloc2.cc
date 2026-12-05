@@ -1226,13 +1226,10 @@ static bool omit_frame_ptr(const G_t &G)
   if(s1c88_opts.noOmitFramePtr)
     return(false);
 
-  if(options.omitFramePtr)
-    return(true);
-
   signed char omitcost = -10; // Overhead for setting up frame pointer is 10 bytes of code
   for(unsigned int i = 0; i < boost::num_vertices(G); i++)
     {
-      if((int)G[i].alive.size() > port->num_regs - 4)
+      if(!G[i].alive.empty()) // Without a frame pointer, the stack is addressed through hl.
         return(false);
 
       const iCode *const ic = G[i].ic;
