@@ -42,16 +42,16 @@ static const int invcce[16] = {
  * one bit per instruction in source order, and read back in pass 2.  Pass 0
  * assumes the long form, so a size can only shrink.
  */
-#define	NB	512
+#define	NBITW	512
 static unsigned	*bp;		/* current word of the table */
 static unsigned	bm;		/* current bit in *bp */
-static unsigned	bb[NB];
+static unsigned	bb[NBITW];
 
 /* Record decision b (1 = long).  Past the end of the table: long. */
 static unsigned
 setbit(unsigned b)
 {
-	if (bp >= &bb[NB])
+	if (bp >= &bb[NBITW])
 		return(1);
 	if (b)
 		*bp |= bm;
@@ -69,7 +69,7 @@ getbit()
 {
 	unsigned f;
 
-	if (bp >= &bb[NB])
+	if (bp >= &bb[NBITW])
 		return(1);
 	f = *bp & bm;
 	bm <<= 1;
@@ -90,22 +90,26 @@ minit()
 }
 
 /*
- * Prepare the target expression of a relative branch.  Always returns 0:
- * every displacement is emitted as an R_PCR relocation, because the linker
- * may remove bytes between a branch and its target, which changes the
- * displacement even within one area.  A displacement is relative to the
- * address of its last byte, and the linker resolves R_PCR relative to the
- * address after the field, so the callers add 1 to the target.
+ * Emit the displacement of a relative branch, n bytes wide.  It is always an
+ * R_PCR relocation, because the linker may remove bytes between a branch and
+ * its target, which changes the displacement even within one area.  A
+ * displacement is relative to the address of its last byte, and the linker
+ * resolves R_PCR relative to the address after the field, hence the 1.
  */
-int
-mchpcr(esp)
+static VOID
+outpcr(esp, n)
 struct expr *esp;
+int n;
 {
 	if (esp->e_flag == 0 && esp->e_base.e_ap == NULL) {
 		esp->e_flag = 1;
 		esp->e_base.e_sp = &sym[1];	/* .__.ABS. */
 	}
-	return(0);
+	esp->e_addr += 1;
+	if (n == 1)
+		outrb(esp, R_PCR);
+	else
+		outrw(esp, R_PCR);
 }
 
 VOID
@@ -189,6 +193,8 @@ struct mne *mp;
 					outab(0xCF);			/* ld rr,rr' */
 					outab(0xE0 + (v1 << 2) + v2);
 				} else if (v2 == SP) {			/* ld rr,sp */
+					if (v1 > IY)
+						xerr('a', "Invalid Addressing Mode.");
 					outab(0xCF);
 					outab(v1 == BA ? 0xF8 : v1 == HL ? 0xF4 :
 					      v1 == IX ? 0xFA : 0xFE);
@@ -418,14 +424,7 @@ struct mne *mp;
 			outab(0xEC + (v1 & 0xFF));
 			comma(1);
 			expr(&e2, 0);
-			if (mchpcr(&e2)) {
-				v2 = (int) (e2.e_addr - dot.s_addr - 1);
-				outab(v2 & 0xFF);
-				outab((v2 >> 8) & 0xFF);
-			} else {
-				e2.e_addr += 1;
-				outrw(&e2, R_PCR);
-			}
+			outpcr(&e2, 2);
 			break;
 		}
 		if ((v1 = admode(CNDE)) != 0) {
@@ -440,14 +439,7 @@ struct mne *mp;
 			comma(1);
 			outab(0xF3);
 			expr(&e2, 0);
-			if (mchpcr(&e2)) {
-				v2 = (int) (e2.e_addr - dot.s_addr - 1);
-				outab(v2 & 0xFF);
-				outab((v2 >> 8) & 0xFF);
-			} else {
-				e2.e_addr += 1;
-				outrw(&e2, R_PCR);
-			}
+			outpcr(&e2, 2);
 			break;
 		}
 		t1 = addr(&e1);
@@ -459,14 +451,7 @@ struct mne *mp;
 		else if (t1 == S_USER) {
 			/* jp target is accepted as a synonym of jrl target. */
 			outab(0xF3);
-			if (mchpcr(&e1)) {
-				v1 = (int) (e1.e_addr - dot.s_addr - 1);
-				outab(v1 & 0xFF);
-				outab((v1 >> 8) & 0xFF);
-			} else {
-				e1.e_addr += 1;
-				outrw(&e1, R_PCR);
-			}
+			outpcr(&e1, 2);
 		}
 		else
 			xerr('a', "jp takes hl, a (kk) vector, or cc, label.");
@@ -504,15 +489,7 @@ struct mne *mp;
 			outab(op);
 		}
 		expr(&e2, 0);
-		if (mchpcr(&e2)) {
-			v2 = (int) (e2.e_addr - dot.s_addr);
-			if (pass == 2 && ((v2 < -128) || (v2 > 127)))
-				xerr('a', "Branching Range Exceeded.");
-			outab(v2);
-		} else {
-			e2.e_addr += 1;
-			outrb(&e2, R_PCR);
-		}
+		outpcr(&e2, 1);
 		break;
 
 	case S_JRL:
@@ -525,14 +502,7 @@ struct mne *mp;
 			outab(op);
 		}
 		expr(&e2, 0);
-		if (mchpcr(&e2)) {
-			v2 = (int) (e2.e_addr - dot.s_addr - 1);
-			outab(v2 & 0xFF);
-			outab((v2 >> 8) & 0xFF);
-		} else {
-			e2.e_addr += 1;
-			outrw(&e2, R_PCR);
-		}
+		outpcr(&e2, 2);
 		break;
 
 	case S_DJR:
@@ -541,17 +511,10 @@ struct mne *mp;
 			comma(1);
 		} else {
 			xerr('a', "djr requires the NZ condition.");
+			break;
 		}
 		expr(&e2, 0);
-		if (mchpcr(&e2)) {
-			v2 = (int) (e2.e_addr - dot.s_addr);
-			if (pass == 2 && ((v2 < -128) || (v2 > 127)))
-				xerr('a', "Branching Range Exceeded.");
-			outab(v2);
-		} else {
-			e2.e_addr += 1;
-			outrb(&e2, R_PCR);
-		}
+		outpcr(&e2, 1);
 		break;
 
 	case S_ROT:
@@ -642,7 +605,7 @@ struct mne *mp;
 					et.e_addr -= fuzz;
 				disp = (int) (et.e_addr - dot.s_addr - 1);
 				useLong = (disp < -128 || disp > 127);
-				setbit(useLong);
+				useLong = setbit(useLong);
 			} else {
 				useLong = getbit();
 			}

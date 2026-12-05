@@ -42,7 +42,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential flex bison m4 gawk libboost-dev zlib1g-dev python3 curl
+            build-essential flex bison m4 autoconf gawk libboost-dev zlib1g-dev python3 curl
 
       - name: Build the SDK (overlay + configure + compiler + sdcpp + toolchain + runtime)
         run: ./build.sh
@@ -95,7 +95,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential flex bison m4 gawk libboost-dev zlib1g-dev python3 curl
+            build-essential flex bison m4 autoconf gawk libboost-dev zlib1g-dev python3 curl
 
       - name: Build the SDK
         run: ./build.sh
@@ -129,7 +129,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential flex bison m4 gawk libboost-dev zlib1g-dev python3 curl
+            build-essential flex bison m4 autoconf gawk libboost-dev zlib1g-dev python3 curl
 
       - name: Build the SDK
         run: ./build.sh
@@ -184,7 +184,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential gcc-multilib g++-multilib lib32z1-dev \
-            flex bison m4 gawk libboost-dev zlib1g-dev python3 curl
+            flex bison m4 autoconf gawk libboost-dev zlib1g-dev python3 curl
 
       - name: Build the SDK
         run: ./build.sh
@@ -232,7 +232,7 @@ jobs:
           key: sdcc-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.sh', 'third_party/sdcc/*.patch') }}
 
       - name: Install build dependencies (Homebrew)
-        run: brew install boost bison flex gawk make bash
+        run: brew install boost bison flex gawk make bash autoconf
 
       - name: Put the Homebrew toolchain first on PATH
         run: |
@@ -296,7 +296,7 @@ jobs:
           key: sdcc-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.sh', 'third_party/sdcc/*.patch') }}
 
       - name: Install build dependencies (Homebrew)
-        run: brew install boost bison flex gawk make bash
+        run: brew install boost bison flex gawk make bash autoconf
 
       - name: Put the Homebrew toolchain first on PATH
         run: |
@@ -387,6 +387,7 @@ jobs:
             flex
             bison
             m4
+            autoconf
             gawk
             make
             patch

@@ -36,7 +36,7 @@ before tarring.
 
 ```bash
 # one-time deps (Debian/Ubuntu/WSL)
-sudo apt-get install -y build-essential flex bison m4 gawk libboost-dev zlib1g-dev
+sudo apt-get install -y build-essential flex bison m4 autoconf gawk libboost-dev zlib1g-dev
 
 ./build.sh                                    # fetch + overlay + patch + configure + build the whole SDK
 build/sdcc-4.5.0/src/sdcc --version           # -> "SDCC : s1c88 ... 4.5.0"

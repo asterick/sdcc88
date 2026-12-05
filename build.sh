@@ -13,7 +13,7 @@
 # them lazily — but you no longer need to run them by hand; build.sh does the whole SDK.)
 #
 # Requirements (install once, e.g. on Debian/Ubuntu/WSL):
-#   sudo apt-get install -y build-essential flex bison m4 gawk libboost-dev zlib1g-dev
+#   sudo apt-get install -y build-essential flex bison m4 autoconf gawk libboost-dev zlib1g-dev
 #
 # Usage:
 #   ./build.sh           # incremental: fetch (cached), overlay, configure (once), build the SDK

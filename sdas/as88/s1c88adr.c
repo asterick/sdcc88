@@ -91,6 +91,8 @@ struct expr *esp;
 			esp->e_mode = S_USER;
 		}
 		if ((c = getnb()) == LFIND) {		/* d(ix) / d(iy) / d(sp) */
+			if (esp->e_mode != S_USER)
+				xerr('a', "Displacement required.");
 			if ((indx = admode(R16)) != 0 &&
 			    (((indx & 0xFF) == IX) || ((indx & 0xFF) == IY))) {
 				esp->e_mode = ((indx & 0xFF) == IX) ? S_IDXIX : S_IDXIY;
