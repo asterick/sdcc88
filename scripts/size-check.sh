@@ -65,7 +65,7 @@ linked_bytes() {
   local undef
   undef="$("${SDLD}" -nwxi -a _CODE=0x2100 -a _DATA=0x1000 \
             "${OUT}/probe.ihx" "${OUT}/a.rel" -k "${LIBDIR}" -l s1c88 2>&1 \
-          | sed -nE "s/.*Undefined Global '([^']+)'.*/\1/p" | sort -u)"
+          | sed -nE "s/.*Undefined Global '?([^' ]+)'?.*/\1/p" | sort -u)"
   # Always emit a (possibly empty) _STUB area so `-a _STUB` always binds.
   { echo "	.area _STUB"; for s in $undef; do printf '\t.globl %s\n%s:\t.ds 2\n' "$s" "$s"; done; } > "${OUT}/stub.s"
   "${SDAS}" -o "${OUT}/stub.rel" "${OUT}/stub.s" >/dev/null 2>&1 || { echo ERR; return; }
