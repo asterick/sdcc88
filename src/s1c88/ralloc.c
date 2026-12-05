@@ -1114,6 +1114,155 @@ S1C88RegFix (eBBlock ** ebbs, int count)
 }
 
 /*-----------------------------------------------------------------*/
+/* isFarObject - operand is a non-aggregate object declared __far  */
+/*-----------------------------------------------------------------*/
+static bool
+isFarObject (const operand *op)
+{
+  if (!IS_TRUE_SYMOP (op))
+    return false;
+
+  sym_link *type = operandType (op);
+
+  return !IS_FUNC (type) && !IS_AGGREGATE (type) && SPEC_SCLS (getSpec (type)) == S_XDATA;
+}
+
+/*-----------------------------------------------------------------*/
+/* farObjectAddress - insert "ptr = &op" before ip                 */
+/*-----------------------------------------------------------------*/
+static operand *
+farObjectAddress (eBBlock *ebp, iCode *ip, operand *op)
+{
+  sym_link *ptype = newLink (DECLARATOR);
+  DCL_TYPE (ptype) = FPOINTER;
+  ptype->next = copyLinkChain (operandType (op));
+
+  iCode *ic = newiCode (ADDRESS_OF, operandFromOperand (op), operandFromLit (0));
+  IC_RESULT (ic) = newiTempOperand (ptype, 1);
+  IC_RESULT (ic)->isaddr = 0;
+  if (ebp->sch == ip)
+    ebp->sch = ic;
+  addiCodeToeBBlock (ebp, ic, ip);
+
+  return IC_RESULT (ic);
+}
+
+/*-----------------------------------------------------------------*/
+/* farObjectValue - a temporary of the type of far object op       */
+/*-----------------------------------------------------------------*/
+static operand *
+farObjectValue (const operand *op)
+{
+  operand *tmp = newiTempOperand (operandType (op), 0);
+  sym_link *etype = getSpec (operandType (tmp));
+
+  SPEC_OCLS (etype) = NULL;
+  SPEC_CONST (etype) = 0;
+  SPEC_VOLATILE (etype) = 0;
+
+  return tmp;
+}
+
+/*-----------------------------------------------------------------*/
+/* readFarObject - replace the use *use in ic by a temporary       */
+/*                 loaded through a far pointer                    */
+/*-----------------------------------------------------------------*/
+static void
+readFarObject (eBBlock *ebp, iCode *ic, operand **use)
+{
+  operand *value = farObjectValue (*use);
+  operand *ptr = operandFromOperand (farObjectAddress (ebp, ic, *use));
+  ptr->isaddr = 1;
+
+  iCode *get = newiCode (GET_VALUE_AT_ADDRESS, ptr, operandFromLit (0));
+  IC_RESULT (get) = value;
+  addiCodeToeBBlock (ebp, get, ic);
+
+  *use = operandFromOperand (value);
+}
+
+/*-----------------------------------------------------------------*/
+/* writeFarObject - let ic store into a temporary, which is then   */
+/*                  written through a far pointer                  */
+/*-----------------------------------------------------------------*/
+static void
+writeFarObject (eBBlock *ebp, iCode *ic)
+{
+  operand *obj = IC_RESULT (ic);
+  operand *value = farObjectValue (obj);
+
+  iCode *set = newiCode ('=', NULL, operandFromOperand (value));
+  set->filename = ic->filename;
+  set->lineno = ic->lineno;
+  set->eBBlockNum = ic->eBBlockNum;
+  set->prev = ic;
+  set->next = ic->next;
+  if (ic->next)
+    ic->next->prev = set;
+  ic->next = set;
+  if (ebp->ech == ic)
+    ebp->ech = set;
+
+  operand *ptr = operandFromOperand (farObjectAddress (ebp, set, obj));
+  ptr->isaddr = 1;
+  IC_RESULT (set) = ptr;
+  IC_RESULT (ic) = value;
+}
+
+/*-----------------------------------------------------------------*/
+/* accessFarObjectsByPointer - objects in the __far space are not  */
+/* in the page direct addressing reaches; access them like *(&obj) */
+/*-----------------------------------------------------------------*/
+static void
+accessFarObjectsByPointer (eBBlock **ebbs, int count)
+{
+  for (int i = 0; i < count; i++)
+    for (iCode *ic = ebbs[i]->sch; ic; ic = ic->next)
+      {
+        if (SKIP_IC2 (ic) || ic->op == ADDRESS_OF)
+          continue;
+
+        if (ic->op == IFX)
+          {
+            if (isFarObject (IC_COND (ic)))
+              readFarObject (ebbs[i], ic, &IC_COND (ic));
+            continue;
+          }
+        if (ic->op == JUMPTABLE)
+          {
+            if (isFarObject (IC_JTCOND (ic)))
+              readFarObject (ebbs[i], ic, &IC_JTCOND (ic));
+            continue;
+          }
+
+        /* A plain copy becomes the pointer access itself. */
+        if (ic->op == '=' && !POINTER_SET (ic) && isFarObject (IC_RESULT (ic)) && !isFarObject (IC_RIGHT (ic)))
+          {
+            operand *ptr = operandFromOperand (farObjectAddress (ebbs[i], ic, IC_RESULT (ic)));
+            ptr->isaddr = 1;
+            IC_RESULT (ic) = ptr;
+            continue;
+          }
+        if (ic->op == '=' && !POINTER_SET (ic) && isFarObject (IC_RIGHT (ic)) && IS_ITEMP (IC_RESULT (ic)))
+          {
+            operand *ptr = operandFromOperand (farObjectAddress (ebbs[i], ic, IC_RIGHT (ic)));
+            ptr->isaddr = 1;
+            ic->op = GET_VALUE_AT_ADDRESS;
+            IC_LEFT (ic) = ptr;
+            IC_RIGHT (ic) = operandFromLit (0);
+            continue;
+          }
+
+        if (isFarObject (IC_LEFT (ic)))
+          readFarObject (ebbs[i], ic, &IC_LEFT (ic));
+        if (isFarObject (IC_RIGHT (ic)))
+          readFarObject (ebbs[i], ic, &IC_RIGHT (ic));
+        if (!POINTER_SET (ic) && isFarObject (IC_RESULT (ic)))
+          writeFarObject (ebbs[i], ic);
+      }
+}
+
+/*-----------------------------------------------------------------*/
 /* s1c88_ralloc - register allocator                               */
 /*-----------------------------------------------------------------*/
 void
@@ -1131,6 +1280,9 @@ s1c88_ralloc (ebbIndex *ebbi)
   _G.stackExtend = _G.dataExtend = 0;
 
   _G.nRegs = S1C88_MAX_REGS;
+
+  accessFarObjectsByPointer (ebbs, count);
+  recomputeLiveRanges (ebbs, count, FALSE);
 
   /* change assignments this will remove some
      live ranges reducing some register pressure */
