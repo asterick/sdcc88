@@ -668,7 +668,7 @@ oclsExpense (struct memmap *oclass)
 */
 
 static const char *_s1c88LinkCmd[] = {
-  "sdldz80", "-nf", "$1", "$L", NULL
+  "sdld88", "-nf", "$1", "$L", NULL
 };
 
 /* $3 is replaced by assembler.debug_opts resp. port->assembler.plain_opts */

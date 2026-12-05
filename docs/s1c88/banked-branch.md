@@ -232,7 +232,7 @@ The linker needs each code area's `a_bank`. Two pieces:
 
 | # | Phase | Where | Notes |
 |---|---|---|---|
-| 0 | Build the linker | ✅ `scripts/build-sdld.sh` + `link-smoke.sh` | base `sdldz80` builds & links sdas88 objects (both reloc kinds). Remaining: brand an `sdld88` (distinct `TARGET_ID_S1C88`, z80-like) to hang the new reloc off. |
+| 0 | Build the linker | ✅ `scripts/build-sdld.sh` + `link-smoke.sh` | base `sdld88` builds & links sdas88 objects (both reloc kinds). Remaining: brand an `sdld88` (distinct `TARGET_ID_S1C88`, z80-like) to hang the new reloc off. |
 | 1 | Pseudo-op + same-area path | `s1c88pst/adr/mch.c` | parse `CALL/JUMP target[,cc]`; resolve same-area/absolute at assembly time |
 | 2 | `R_S1C88_BRANCH` reloc | `asxxxx.h` (shared) + `sdas88` emit | escape-mode mode; template bytes (§4) |
 | 3 | Linker rewrite | `lkrloc3.c` (in `sdld88`) | the §5 algorithm; model on the `R_J11` block |

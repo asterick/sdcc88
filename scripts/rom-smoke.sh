@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# rom-smoke.sh — end-to-end banked toolchain test: assemble (sdas88) -> link (sdldz80) -> romgen ->
+# rom-smoke.sh — end-to-end banked toolchain test: assemble (sdas88) -> link (sdld88) -> romgen ->
 # flat .min, and verify a multi-bank program's auto-banked bcall + physical placement.
 # Also packs the same link into the MINX debug container (romgen's second output format,
 # docs/s1c88/minx-format.md) and verifies its structure, CRCs, symtab, and that the ROM
@@ -14,8 +14,8 @@
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SDCC="${REPO}/build/sdcc-4.5.0"
-SDAS="${SDCC}/bin/sdas88"; SDLD="${SDCC}/bin/sdldz80"
-[ -x "$SDAS" ] && [ -x "$SDLD" ] || { echo "!! build sdas88 + sdldz80 first" >&2; exit 2; }
+SDAS="${SDCC}/bin/sdas88"; SDLD="${SDCC}/bin/sdld88"
+[ -x "$SDAS" ] && [ -x "$SDLD" ] || { echo "!! build sdas88 + sdld88 first" >&2; exit 2; }
 [ -x "${SDCC}/bin/romgen" ] || "${REPO}/scripts/build-romgen.sh" >/dev/null
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT

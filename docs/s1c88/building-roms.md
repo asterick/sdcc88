@@ -19,7 +19,7 @@ sdcc88-sdk/bin/sdcc -ms1c88 game.c -o game.ihx
 sdcc88-sdk/bin/romgen game.ihx game.min
 ```
 
-The package carries `bin/` (`sdcc sdcpp sdas88 sdldz80 romgen`), the runtime +
+The package carries `bin/` (`sdcc sdcpp sdas88 sdld88 romgen`), the runtime +
 headers under `share/sdcc/`, this guide under `docs/`, and the `examples/hello`
 starter project. Binaries are dynamically linked against glibc/libstdc++.
 
@@ -31,7 +31,7 @@ checkout:
 ```
 
 It builds, in order: the `sdcc` driver, the `sdcpp` preprocessor, the `sdas88`
-assembler, the `sdldz80` linker, the `romgen` ROM tool, and the runtime
+assembler, the `sdld88` linker, the `romgen` ROM tool, and the runtime
 (`crt0.rel` + `s1c88.lib` + device headers). Each step is idempotent, so re-running
 `./build.sh` only re-makes what changed (`--fresh` rebuilds everything). Dependencies
 (Debian/Ubuntu/WSL): `build-essential flex bison m4 gawk libboost-dev zlib1g-dev`.
@@ -39,7 +39,7 @@ assembler, the `sdldz80` linker, the `romgen` ROM tool, and the runtime
 The result, under `build/sdcc-4.5.0/`, is the SDK:
 
 ```
-bin/    sdcpp  sdas88  sdldz80  romgen   (+ sdar/sdnm/...)
+bin/    sdcpp  sdas88  sdld88  romgen   (+ sdar/sdnm/...)
 src/    sdcc                              (the -ms1c88 driver)
 share/sdcc/lib/s1c88/      crt0.rel  s1c88.lib
 share/sdcc/include/s1c88/  pm.h

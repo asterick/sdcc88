@@ -22,22 +22,20 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SDCC="${REPO}/build/sdcc-4.5.0"
 SDCCBIN="${SDCC}/src/sdcc"
 SDAS="${SDCC}/bin/sdas88"
-SDLD="${SDCC}/bin/sdldz80"
+SDLD="${SDCC}/bin/sdld88"
 
 log() { echo "$@" >&2; }
 
 # --- preflight: the binary toolchain must exist (built once, reused by every suite) ---
 [ -f "${SDCC}/config.status" ] || { log "!! not configured — run ./build.sh first"; exit 2; }
 [ -x "$SDAS" ] || { log ">> building sdas88"; "${REPO}/scripts/build-sdas.sh" as88 >&2 || exit 2; }
-[ -x "$SDLD" ] || { log ">> building sdldz80"; "${REPO}/scripts/build-sdld.sh" >&2 || exit 2; }
+[ -x "$SDLD" ] || { log ">> building sdld88"; "${REPO}/scripts/build-sdld.sh" >&2 || exit 2; }
 [ -x "${SDCC}/bin/romgen" ] || { log ">> building romgen"; "${REPO}/scripts/build-romgen.sh" >&2 || exit 2; }
 
 # --- build the compiler ONCE (overlay + make); suites then run with EMU_NO_BUILD=1 ---
 if [ -z "${EMU_NO_BUILD:-}" ]; then
   log ">> overlay + build sdcc (once)"
-  cp "${REPO}"/src/s1c88/*.c "${REPO}"/src/s1c88/*.h "${REPO}"/src/s1c88/*.cc \
-     "${REPO}"/src/s1c88/*.i "${REPO}"/src/s1c88/peeph*.def \
-     "${REPO}"/src/s1c88/Makefile.in "${SDCC}/src/s1c88/"
+  ( . "${REPO}/scripts/port-tree.sh"; overlay_port )
   if ! make -C "${SDCC}/src" > /tmp/sdcc88-build.log 2>&1; then
     log "!! BUILD FAILED:"; grep -iE "error:|Error [0-9]+" /tmp/sdcc88-build.log | head -20 >&2; exit 1
   fi

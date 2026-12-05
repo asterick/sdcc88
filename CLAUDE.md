@@ -26,7 +26,7 @@ and builds the compiler.
 > **Status: complete and in maintenance.** `sdcc -ms1c88 game.c -o game.ihx && romgen game.ihx game.min`
 > builds a bootable Pokémon Mini ROM. `src/s1c88` started as a clone of SDCC's `z80` port (the z80 register
 > model fits the S1C88 well) and is fully retargeted to the real S1C88 ISA. The binary toolchain — `sdas88`
-> (full ISA, byte-verified, also the codegen validator, with same-module branch relaxation), `sdldz80`
+> (full ISA, byte-verified, also the codegen validator, with same-module branch relaxation), `sdld88`
 > (assemble→link + **banked `bcall`/`bjump`**, linker-resolved bank switching), `romgen` (C, → flat `.min`,
 > or the **MINX** `.minx` debug container — sparse ROM segments + the full source-line debug tables, spec
 > `docs/s1c88/minx-format.md`, reader `minxdump`; **complete, merged via PR #37**)
@@ -75,7 +75,7 @@ libboost-dev zlib1g-dev`.
 ```
 
 Result: a complete SDK under `build/sdcc-4.5.0/` — `src/sdcc` (the `-ms1c88` driver) plus `bin/`
-(`sdcpp`, `sdas88`, `sdldz80`, `romgen`), the runtime, and device headers. `sdcc -ms1c88 foo.c`
+(`sdcpp`, `sdas88`, `sdld88`, `romgen`), the runtime, and device headers. `sdcc -ms1c88 foo.c`
 preprocesses + links for real.
 
 `scripts/package-sdk.sh` stages that SDK as a **relocatable tarball** (`build/dist/`; bin/ + the sdcpp
@@ -129,7 +129,7 @@ printf 'int add1(int x){return x+1;}\n' | \
    removed, since sdcc88 is a standalone S1C88 port, not a z80 variant).
 7. **Build the rest of the SDK** by invoking the idempotent component scripts in order: `build-sdcpp.sh`
    (the bundled GCC-cpp preprocessor — the heavy one), `build-sdas.sh as88` (`sdas88`), `build-sdld.sh`
-   (`sdldz80`), `build-romgen.sh` (`romgen`), `build-runtime.sh` (`crt0.rel` + `s1c88.lib` + headers,
+   (`sdld88`), `build-romgen.sh` (`romgen`), `build-runtime.sh` (`crt0.rel` + `s1c88.lib` + headers,
    compiled through the just-built driver + sdas88, so it runs last). These same scripts are also called
    lazily by the test/smoke scripts; each is a fast no-op once built, so a warm `build.sh` only re-makes
    the compiler in step 6.

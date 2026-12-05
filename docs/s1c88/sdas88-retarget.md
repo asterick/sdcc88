@@ -131,7 +131,7 @@ inherits. sdas88 was off by one on EVERY relative branch until `47eb41c`; nothin
 because no ROM is executed at assemble time.
 
 The fix is assembler-side only: local resolution uses the S1C88 base, and cross-area `R_PCR`
-relocs get a **+1 addend bias** so the stock z80-convention linker (`sdldz80` — it cannot be
+relocs get a **+1 addend bias** so the stock z80-convention linker (`sdld88` — it cannot be
 target-gated) lands on the right base. `scripts/branch-smoke.sh` byte-locks every form
 (jrs/cars/jrl/carl/djr/jp-lowering, fwd + back); run it whenever branch emission or the linker
 patch changes.

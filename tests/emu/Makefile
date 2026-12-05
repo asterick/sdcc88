@@ -25,7 +25,7 @@ CXXFLAGS := -std=c++17 -O2 -Wall -I$(CORE)/include -I$(BUILD)
 # $(BUILD)). It establishes the documented reset state + the 0x0048 shutdown
 # vector so the runner pokes no CPU registers and every cart boots like hardware.
 SDAS     := $(abspath $(CURDIR)/../../build/sdcc-4.5.0/bin/sdas88)
-SDLD     := $(abspath $(CURDIR)/../../build/sdcc-4.5.0/bin/sdldz80)
+SDLD     := $(abspath $(CURDIR)/../../build/sdcc-4.5.0/bin/sdld88)
 BIOS_LOAD := 0x0050
 BIOS_ROM := $(BUILD)/bios_rom.h
 

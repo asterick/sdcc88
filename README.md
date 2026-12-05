@@ -43,7 +43,7 @@ build/sdcc-4.5.0/src/sdcc --version           # -> "SDCC : s1c88 ... 4.5.0"
 ```
 
 `./build.sh` builds the complete SDK under `build/sdcc-4.5.0/`: the `sdcc -ms1c88` driver plus `bin/`
-(`sdcpp`, `sdas88`, `sdldz80`, `romgen`), the runtime (`crt0.rel`, `s1c88.lib`), and the device headers.
+(`sdcpp`, `sdas88`, `sdld88`, `romgen`), the runtime (`crt0.rel`, `s1c88.lib`), and the device headers.
 `sdcc -ms1c88 foo.c` preprocesses, compiles, and links for real.
 
 The fast inner loop for codegen work is `./scripts/dev.sh` (overlay `src/s1c88` + `make` the compiler +
@@ -61,7 +61,7 @@ The binary handoff is SDCC's own `sdas`/`sdld` family, retargeted for the S1C88:
 - **`sdas88`** — the assembler: full practical ISA, every form byte-verified against
   `docs/s1c88/instruction-set.md`, with same-module branch relaxation. Doubles as the **codegen validator**
   (`./scripts/validate-s1c88.sh <file.asm>` rejects any form the S1C88 can't encode).
-- **`sdldz80`** — the linker: assemble→link plus banked **`bcall`/`bjump`** (the linker resolves and writes
+- **`sdld88`** — the linker: assemble→link plus banked **`bcall`/`bjump`** (the linker resolves and writes
   the target's code bank), with default-on cross-module branch relaxation.
 - **`romgen`** (`tools/romgen.c`) — packs the linked banks into a flat `.min` ROM, or (with a `.minx`
   output / `--minx`) into the **MINX debug container**: a chunk-tree binary holding the ROM as sparse

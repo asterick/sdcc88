@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# link-smoke.sh — prove the sdcc88 assemble->link pipeline (sdas88 + sdldz80) end to end.
+# link-smoke.sh — prove the sdcc88 assemble->link pipeline (sdas88 + sdld88) end to end.
 #
-# Assembles a tiny two-area program with sdas88 and links it with sdldz80, then checks that the
+# Assembles a tiny two-area program with sdas88 and links it with sdld88, then checks that the
 # linker resolved both relocation kinds the toolchain (and the banked-branch feature) rely on:
 #   * cross-area ABSOLUTE 16-bit  (`ld ba,#_data`)         -> R_WORD,  filled with _data's address
 #   * cross-area PC-RELATIVE call  (`carl _far`)           -> R_PCR,   filled with the signed disp
@@ -10,9 +10,9 @@
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SDAS="${REPO}/build/sdcc-4.5.0/bin/sdas88"
-SDLD="${REPO}/build/sdcc-4.5.0/bin/sdldz80"
+SDLD="${REPO}/build/sdcc-4.5.0/bin/sdld88"
 [ -x "$SDAS" ] || { echo "!! sdas88 not built — run scripts/build-sdas.sh as88" >&2; exit 2; }
-[ -x "$SDLD" ] || { echo "!! sdldz80 not built — run scripts/build-sdld.sh"      >&2; exit 2; }
+[ -x "$SDLD" ] || { echo "!! sdld88 not built — run scripts/build-sdld.sh"      >&2; exit 2; }
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 cat > "$tmp/sm.asm" <<'EOF'

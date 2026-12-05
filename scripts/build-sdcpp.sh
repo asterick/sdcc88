@@ -12,7 +12,7 @@
 #   2. support/cpp                   -> support/cpp/gcc/cpp  (the real sdcpp backend)
 #
 # After this, build/.../bin/sdcpp (the wrapper) finds the real cpp on its PATH and the integrated
-# driver pipeline (sdcpp -> sdcc -> sdas88 -> sdldz80) works end to end.
+# driver pipeline (sdcpp -> sdcc -> sdas88 -> sdld88) works end to end.
 #
 #   scripts/build-sdcpp.sh         # build if missing (fast no-op once built)
 set -euo pipefail

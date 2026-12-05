@@ -18,7 +18,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SDCC="${REPO}/build/sdcc-4.5.0"
 SDCCBIN="${SDCC}/src/sdcc"
 SDAS="${SDCC}/bin/sdas88"
-SDLD="${SDCC}/bin/sdldz80"
+SDLD="${SDCC}/bin/sdld88"
 LIBDIR="${SDCC}/share/sdcc/lib/s1c88"
 CORPUS="${REPO}/scripts/corpus"
 BASELINE="${CORPUS}/sizes.baseline"
@@ -32,9 +32,7 @@ MODE="${1:-check}"
 # --- overlay + build the compiler (same as corpus-check / dev.sh) ---
 if [ -z "${SIZE_NO_BUILD:-}" ]; then
   echo ">> overlay + build sdcc"
-  cp "${REPO}"/src/s1c88/*.c "${REPO}"/src/s1c88/*.h "${REPO}"/src/s1c88/*.cc \
-     "${REPO}"/src/s1c88/*.i "${REPO}"/src/s1c88/peeph*.def \
-     "${REPO}"/src/s1c88/Makefile.in "${SDCC}/src/s1c88/"
+  ( . "${REPO}/scripts/port-tree.sh"; overlay_port )
   if ! make -C "${SDCC}/src" > /tmp/sdcc88-build.log 2>&1; then
     echo "!! BUILD FAILED:" >&2; grep -iE "error:|Error [0-9]+" /tmp/sdcc88-build.log | head -20 >&2; exit 1
   fi

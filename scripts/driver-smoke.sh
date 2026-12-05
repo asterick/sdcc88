@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # driver-smoke.sh — prove the INTEGRATED driver works the way a user invokes it:
-#   sdcc -ms1c88 game.c -o game.ihx   (sdcpp -> sdcc -> sdas88 -> sdldz80 + crt0 + s1c88.lib)
+#   sdcc -ms1c88 game.c -o game.ihx   (sdcpp -> sdcc -> sdas88 -> sdld88 + crt0 + s1c88.lib)
 # then romgen -> .min, and RUN it on the emulator. This is the end-to-end "usable
 # toolchain" guarantee (TODO A1-A4): preprocessing, the production crt0, the support
 # library auto-link, the PM memory map, and --stack-loc all exercised in one shot.
@@ -14,7 +14,7 @@ SDCC="${REPO}/build/sdcc-4.5.0"
 [ -x "${SDCC}/bin/romgen" ] || "${REPO}/scripts/build-romgen.sh" >/dev/null
 SDCCBIN="${SDCC}/src/sdcc"
 RUNNER="${REPO}/build/emu/runner"
-export PATH="${SDCC}/bin:${PATH}"          # sdcpp, sdas88, sdldz80 on PATH for the driver
+export PATH="${SDCC}/bin:${PATH}"          # sdcpp, sdas88, sdld88 on PATH for the driver
 
 [ -x "$SDCCBIN" ] || { echo "!! no sdcc — run ./build.sh" >&2; exit 2; }
 [ -f "${SDCC}/share/sdcc/lib/s1c88/s1c88.lib" ] || { echo "!! no s1c88.lib — run scripts/build-runtime.sh" >&2; exit 2; }

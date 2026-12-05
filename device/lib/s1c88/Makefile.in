@@ -1,0 +1,118 @@
+# libc/s1c88 Makefile
+
+VPATH  = @srcdir@
+srcdir = @srcdir@
+top_builddir = @top_builddir@
+
+LIB_TYPE     = @LIB_TYPE@
+
+SCC = $(top_builddir)/bin/sdcc -ms1c88
+SAS = $(top_builddir)/bin/sdas88
+
+# override PORTDIR defined by super (parent) makefile
+override PORTDIR = ../build/s1c88
+
+include $(srcdir)/../incl.mk
+
+S1C88_FLOAT = $(COMMON_FLOAT)
+
+S1C88_INT = $(COMMON_INT) \
+  _divsint.c \
+  _divuint.c \
+  _modsint.c \
+  _moduint.c \
+  _mulint.c \
+  _mulschar.c \
+  _muluchar.c \
+  _divschar.c \
+  _divuchar.c \
+  _modschar.c \
+  _moduchar.c
+
+S1C88_LONG = $(COMMON_LONG) \
+  _divulong.c \
+  _mullong.c
+
+S1C88_LONGLONG = $(COMMON_LONGLONG) \
+  _mullonglong.c \
+  _divslonglong.c \
+  _divulonglong.c \
+  _modslonglong.c \
+  _modulonglong.c
+
+S1C88_SDCC = $(COMMON_SDCC) \
+  __itoa.c \
+  __ltoa.c \
+  _strcmp.c \
+  _strcpy.c \
+  strlen.c \
+  strnlen.c \
+  memcpy.c \
+  __memcpy.c \
+  _memmove.c \
+  div.c \
+  ldiv.c \
+  lldiv.c \
+  sprintf.c \
+  vprintf.c
+
+S1C88OBJECTS = $(patsubst %.c,%.rel,$(S1C88_FLOAT) $(S1C88_INT) $(S1C88_LONG) $(S1C88_LONGLONG) $(S1C88_SDCC))
+
+IRQOBJ = $(foreach n,1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26,irq_v$(n).rel)
+
+OBJ = _muluint2ulong.rel _mulsint2slong.rel putchar.rel heap.rel $(IRQOBJ)
+
+LIB = s1c88.lib
+CC = $(SCC)
+AS = $(SAS)
+ASFLAGS = -plosgff
+
+CFLAGS = -I$(srcdir)/../../include -I. --std-c23
+
+all: $(PORTDIR)/$(LIB) $(PORTDIR)/crt0.rel
+
+$(PORTDIR)/crt0.rel: crt0.rel
+	cp crt0.rel $(PORTDIR)/crt0.rel
+
+$(PORTDIR)/$(LIB): $(OBJ) $(S1C88OBJECTS) Makefile
+ifeq ($(LIB_TYPE), SDCCLIB)
+	rm -f $@; \
+	$(top_builddir)/bin/sdcclib -a $@ $(OBJ) $(S1C88OBJECTS)
+else
+  ifeq ($(LIB_TYPE), AR)
+	$(top_builddir)/bin/sdar -rcSD $@ $(OBJ) $(S1C88OBJECTS)
+  else
+    ifeq ($(LIB_TYPE), RANLIB)
+	$(top_builddir)/bin/sdar -rcD $@ $(OBJ) $(S1C88OBJECTS)
+    else
+	rm -f $@
+	for i in $(basename $(OBJ) $(S1C88OBJECTS)); do echo $$i >>$@; done
+	cp $(OBJ) $(S1C88OBJECTS) $(PORTDIR)
+    endif
+  endif
+endif
+
+%.rel: %.c
+	$(CC) $(CFLAGS) -c $<
+
+%.rel: %.s
+	@# TODO: sdas should place it\'s output in the current dir
+	test $(srcdir) = . || cp $< .
+	-$(AS) $(ASFLAGS) $(notdir $<)
+	test $(srcdir) = . || rm $(notdir $<)
+
+%.rel: ../%.c
+	$(CC) $(CFLAGS) -c $<
+
+# One default handler per cartridge interrupt vector, each its own library
+# member so that a program overriding a vector links only the remaining ones.
+irq_v%.s:
+	printf '\t.module irq_v$*\n\t.globl _irq_v$*\n\t.area _CODE\n_irq_v$*::\n\trete\n' > $@
+
+.SECONDARY: $(IRQOBJ:.rel=.s)
+
+clean:
+	rm -f *.rel *.sym *.lst *~ $(CLEANSPEC) *.dump* *.asm *.lib irq_v*.s
+
+distclean: clean
+	rm -f Makefile

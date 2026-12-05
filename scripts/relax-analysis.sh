@@ -33,22 +33,20 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SDCC="${REPO}/build/sdcc-4.5.0"
 SDCCBIN="${SDCC}/src/sdcc"
 SDAS="${SDCC}/bin/sdas88"
-SDLD="${SDCC}/bin/sdldz80"
+SDLD="${SDCC}/bin/sdld88"
 LIBDIR="${SDCC}/share/sdcc/lib/s1c88"
 INCDIR="${SDCC}/share/sdcc/include/s1c88"
 CRT0="${REPO}/device/lib/s1c88/crt0.s"
 OUT="$(mktemp -d)"; trap 'rm -rf "$OUT"' EXIT
 
-[ -x "$SDAS" ] && [ -x "$SDLD" ] || { echo "!! build sdas88 + sdldz80 first (scripts/build-sdas.sh as88; scripts/build-sdld.sh)" >&2; exit 2; }
+[ -x "$SDAS" ] && [ -x "$SDLD" ] || { echo "!! build sdas88 + sdld88 first (scripts/build-sdas.sh as88; scripts/build-sdld.sh)" >&2; exit 2; }
 [ -f "${LIBDIR}/s1c88.lib" ] || { echo "!! runtime not installed — run scripts/build-runtime.sh (or ./build.sh)" >&2; exit 2; }
 [ -f "${SDCC}/config.status" ] || { echo ">> not configured — run ./build.sh first" >&2; exit 1; }
 
 # --- overlay + build the compiler (same as corpus-check / size-check / dev.sh) ---
 if [ -z "${RELAX_NO_BUILD:-}" ]; then
   echo ">> overlay + build sdcc"
-  cp "${REPO}"/src/s1c88/*.c "${REPO}"/src/s1c88/*.h "${REPO}"/src/s1c88/*.cc \
-     "${REPO}"/src/s1c88/*.i "${REPO}"/src/s1c88/peeph*.def \
-     "${REPO}"/src/s1c88/Makefile.in "${SDCC}/src/s1c88/"
+  ( . "${REPO}/scripts/port-tree.sh"; overlay_port )
   if ! make -C "${SDCC}/src" > /tmp/sdcc88-build.log 2>&1; then
     echo "!! BUILD FAILED:" >&2; grep -iE "error:|Error [0-9]+" /tmp/sdcc88-build.log | head -20 >&2; exit 1
   fi

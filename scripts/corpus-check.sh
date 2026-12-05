@@ -34,9 +34,7 @@ if [ -n "${EMU_NO_BUILD:-}" ]; then
   note ">> reuse existing build (EMU_NO_BUILD)"
 else
   note ">> overlay + build"
-  cp "${REPO}"/src/s1c88/*.c "${REPO}"/src/s1c88/*.h "${REPO}"/src/s1c88/*.cc \
-     "${REPO}"/src/s1c88/*.i "${REPO}"/src/s1c88/peeph*.def \
-     "${REPO}"/src/s1c88/Makefile.in "${SDCC}/src/s1c88/"
+  ( . "${REPO}/scripts/port-tree.sh"; overlay_port )
   if ! make -C "${SDCC}/src" > /tmp/sdcc88-build.log 2>&1; then
     echo "!! BUILD FAILED:" >&2; grep -iE "error:|Error [0-9]+" /tmp/sdcc88-build.log | head -20 >&2; exit 1
   fi

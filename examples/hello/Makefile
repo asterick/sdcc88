@@ -15,7 +15,7 @@ SDK    ?= $(abspath $(if $(wildcard ../../bin/sdas88),../..,../../build/sdcc-4.5
 SDCC    = $(SDK)/bin/sdcc
 ROMGEN  = $(SDK)/bin/romgen
 RUNNER  = $(abspath ../../build/emu/runner)
-export PATH := $(SDK)/bin:$(PATH)        # so the driver finds sdcpp/sdas88/sdldz80
+export PATH := $(SDK)/bin:$(PATH)        # so the driver finds sdcpp/sdas88/sdld88
 
 NAME    = hello
 CFLAGS  = -ms1c88 --opt-code-size --debug   # --debug feeds the .minx debug tables

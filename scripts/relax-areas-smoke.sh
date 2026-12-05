@@ -21,9 +21,9 @@
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SDAS="${REPO}/build/sdcc-4.5.0/bin/sdas88"
-SDLD="${REPO}/build/sdcc-4.5.0/bin/sdldz80"
+SDLD="${REPO}/build/sdcc-4.5.0/bin/sdld88"
 [ -x "$SDAS" ] || { echo "!! sdas88 not built — run scripts/build-sdas.sh as88" >&2; exit 2; }
-[ -x "$SDLD" ] || { echo "!! sdldz80 not built — run scripts/build-sdld.sh" >&2; exit 2; }
+[ -x "$SDLD" ] || { echo "!! sdld88 not built — run scripts/build-sdld.sh" >&2; exit 2; }
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 fail=0

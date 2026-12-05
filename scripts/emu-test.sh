@@ -6,7 +6,7 @@
 # Where corpus-check.sh proves the asm is stable + assembles, this proves it RUNS:
 # each tests/emu/cases/*.c is compiled (host cpp -> sdcc -ms1c88 --c1mode), assembled
 # (sdas88), linked with the PRODUCTION crt0 (device/lib/s1c88/crt0.s) as a real PM cart
-# (sdldz80, _CODE=0x21D0 _DATA=0x1000 + s1c88.lib for the default IRQ vectors), romgen'd
+# (sdld88, _CODE=0x21D0 _DATA=0x1000 + s1c88.lib for the default IRQ vectors), romgen'd
 # to a flat .min, and executed in the emulator — booting through the test BIOS exactly
 # like a shipped ROM. The guest's main() return value (0 = pass; CHECK() failures print +
 # count) is left in BA and read by the runner on halt. There is no separate test crt0.
@@ -21,7 +21,7 @@ SDCC="${REPO}/build/sdcc-4.5.0"
 [ -x "${SDCC}/bin/romgen" ] || "${REPO}/scripts/build-romgen.sh" >/dev/null
 SDCCBIN="${SDCC}/src/sdcc"
 SDAS="${SDCC}/bin/sdas88"
-SDLD="${SDCC}/bin/sdldz80"
+SDLD="${SDCC}/bin/sdld88"
 EMU="${REPO}/tests/emu"
 RUNNER="${REPO}/build/emu/runner"
 FILTER="${1:-}"
@@ -45,15 +45,13 @@ report_fail() {
   fail=$((fail+1))
 }
 
-[ -x "$SDAS" ] && [ -x "$SDLD" ] || { echo "!! build sdas88 + sdldz80 first (scripts/build-sdas.sh / build-sdld.sh)" >&2; exit 2; }
+[ -x "$SDAS" ] && [ -x "$SDLD" ] || { echo "!! build sdas88 + sdld88 first (scripts/build-sdas.sh / build-sdld.sh)" >&2; exit 2; }
 
 # --- overlay + rebuild the compiler (same as dev.sh / corpus-check.sh) ---
 if [ -z "${EMU_NO_BUILD:-}" ]; then
   [ -f "${SDCC}/config.status" ] || { echo ">> not configured — run ./build.sh first" >&2; exit 2; }
   note ">> overlay + build sdcc"
-  cp "${REPO}"/src/s1c88/*.c "${REPO}"/src/s1c88/*.h "${REPO}"/src/s1c88/*.cc \
-     "${REPO}"/src/s1c88/*.i "${REPO}"/src/s1c88/peeph*.def \
-     "${REPO}"/src/s1c88/Makefile.in "${SDCC}/src/s1c88/"
+  ( . "${REPO}/scripts/port-tree.sh"; overlay_port )
   if ! make -C "${SDCC}/src" > /tmp/sdcc88-build.log 2>&1; then
     echo "!! BUILD FAILED:" >&2; grep -iE "error:|Error [0-9]+" /tmp/sdcc88-build.log | head -20 >&2; exit 1
   fi

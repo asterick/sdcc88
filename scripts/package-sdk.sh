@@ -7,10 +7,10 @@
 # (linux-x64, darwin-arm64, ...). The layout is the standard
 # SDCC install shape, which the driver resolves relative to its own binary
 # (path(argv0)/../share/sdcc/{include,lib} for headers+runtime, path(argv0)
-# first when spawning sdcpp/sdas88/sdldz80), so the unpacked tree works from
+# first when spawning sdcpp/sdas88/sdld88), so the unpacked tree works from
 # any directory with no environment setup:
 #
-#   bin/        sdcc sdcpp sdas88 sdldz80 romgen minxdump   (real binaries, stripped —
+#   bin/        sdcc sdcpp sdas88 sdld88 romgen minxdump   (real binaries, stripped —
 #               the build tree's bin/sdcc + bin/sdcpp are configure-generated
 #               wrappers with the absolute build path baked in, so we copy the
 #               real driver from src/ and the real cpp from support/cpp/gcc/)
@@ -75,7 +75,7 @@ mkdir -p "${STAGE}/bin" "${STAGE}/docs" "${STAGE}/examples/hello"
 cp "${SDCC}/src/sdcc${EXE}"             "${STAGE}/bin/sdcc${EXE}"
 cp "${SDCC}/support/cpp/gcc/cpp${EXE}"  "${STAGE}/bin/sdcpp${EXE}"
 cp "${SDCC}/bin/sdas88${EXE}"           "${STAGE}/bin/sdas88${EXE}"
-cp "${SDCC}/bin/sdldz80${EXE}"          "${STAGE}/bin/sdldz80${EXE}"
+cp "${SDCC}/bin/sdld88${EXE}"          "${STAGE}/bin/sdld88${EXE}"
 cp "${SDCC}/bin/romgen${EXE}"           "${STAGE}/bin/romgen${EXE}"
 cp "${SDCC}/bin/minxdump${EXE}"         "${STAGE}/bin/minxdump${EXE}"
 

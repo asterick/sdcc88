@@ -84,7 +84,7 @@ This section started as the "skeleton divergences" list; the codegen retarget ha
    prologue, IY carries arguments (Task #8).
 5. **Single-port cleanup** — **DONE**: the unregistered z80 variant PORT structs were pruned from `main.c`.
 6. **Toolchain handoff** — **DONE**: not the Epson `as88`/`lk88`, but SDCC's own `sdas`/`sdld` retargeted
-   to the S1C88 (`sdas88` + `sdldz80` + the C `romgen`); see the Toolchain section below.
+   to the S1C88 (`sdas88` + `sdld88` + the C `romgen`); see the Toolchain section below.
 
 ## Codegen milestone — decided design
 
@@ -424,7 +424,7 @@ generates the backend Makefile (`config.status --file=`) and builds `bin/sdasz80
 2nd-page prefixes) is built by `scripts/build-sdas.sh as88` → `bin/sdas88`, covers the full practical ISA
 byte-verified, and is wired into `scripts/validate-s1c88.sh` as the codegen validator. The banked-branch
 extensions (`bcall`/`bjump`, the `R_S1C88_BANK` relocation) live in `s1c88_banked_branch.patch`; the
-linker (`scripts/build-sdld.sh` → `sdldz80`) + the C `romgen` complete the assemble→link→`.min` pipeline. See
+linker (`scripts/build-sdld.sh` → `sdld88`) + the C `romgen` complete the assemble→link→`.min` pipeline. See
 [sdas88-retarget.md](sdas88-retarget.md) and [banked-branch.md](banked-branch.md).
 
 ---

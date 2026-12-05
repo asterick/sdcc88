@@ -24,9 +24,7 @@ if [ ! -f "${SDCC}/config.status" ]; then
 fi
 
 echo ">> overlaying src/s1c88 sources"
-cp "${REPO}"/src/s1c88/*.c "${REPO}"/src/s1c88/*.h "${REPO}"/src/s1c88/*.cc \
-   "${REPO}"/src/s1c88/*.i "${REPO}"/src/s1c88/peeph*.def \
-   "${REPO}"/src/s1c88/Makefile.in "${SDCC}/src/s1c88/"
+( . "${REPO}/scripts/port-tree.sh"; overlay_port )
 
 echo ">> make -C src"
 if ! make -C "${SDCC}/src" > /tmp/sdcc88-build.log 2>&1; then

@@ -19,7 +19,7 @@ SDCC="${REPO}/build/sdcc-4.5.0"
 [ -x "${SDCC}/bin/romgen" ] || "${REPO}/scripts/build-romgen.sh" >/dev/null
 SDCCBIN="${SDCC}/src/sdcc"
 SDAS="${SDCC}/bin/sdas88"
-SDLD="${SDCC}/bin/sdldz80"
+SDLD="${SDCC}/bin/sdld88"
 EMU="${REPO}/tests/emu"
 DIFF="${REPO}/tests/diff"
 RUNNER="${REPO}/build/emu/runner"
@@ -43,15 +43,13 @@ report_fail() {  # $1=name $2=verdict $3=diagfile
   fail=$((fail+1))
 }
 
-[ -x "$SDAS" ] && [ -x "$SDLD" ] || { echo "!! build sdas88 + sdldz80 first" >&2; exit 2; }
+[ -x "$SDAS" ] && [ -x "$SDLD" ] || { echo "!! build sdas88 + sdld88 first" >&2; exit 2; }
 
 # --- overlay + rebuild the compiler (same as dev.sh / emu-test.sh) ---
 if [ -z "${EMU_NO_BUILD:-}" ]; then
   [ -f "${SDCC}/config.status" ] || { echo ">> not configured — run ./build.sh first" >&2; exit 2; }
   note ">> overlay + build sdcc"
-  cp "${REPO}"/src/s1c88/*.c "${REPO}"/src/s1c88/*.h "${REPO}"/src/s1c88/*.cc \
-     "${REPO}"/src/s1c88/*.i "${REPO}"/src/s1c88/peeph*.def \
-     "${REPO}"/src/s1c88/Makefile.in "${SDCC}/src/s1c88/"
+  ( . "${REPO}/scripts/port-tree.sh"; overlay_port )
   if ! make -C "${SDCC}/src" > /tmp/sdcc88-build.log 2>&1; then
     echo "!! BUILD FAILED:" >&2; grep -iE "error:|Error [0-9]+" /tmp/sdcc88-build.log | head -20 >&2; exit 1
   fi

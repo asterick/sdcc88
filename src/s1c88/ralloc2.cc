@@ -1125,7 +1125,7 @@ static float instruction_cost(const assignment &a, unsigned short int i, const G
   iCode *ic = G[i].ic;
   float c;
 
-  wassert (TARGET_Z80_LIKE);
+  wassert (TARGET_IS_S1C88);
 
   if(!inst_sane(a, i, G, I))
     return(std::numeric_limits<float>::infinity());

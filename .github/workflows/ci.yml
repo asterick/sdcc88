@@ -1,7 +1,7 @@
 name: ci
 
 # Gating check for the sdcc88 port. Builds the SDCC overlay + the binary
-# toolchain (sdas88 / sdldz80 / romgen / emulator runner) and runs the unified
+# toolchain (sdas88 / sdld88 / romgen / emulator runner) and runs the unified
 # test suite (scripts/run-tests.sh — corpus byte-identity, emu execution,
 # host-vs-emulator diff, and the toolchain smokes) as one TAP stream.
 #
