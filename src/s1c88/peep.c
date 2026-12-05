@@ -1228,12 +1228,8 @@ s1c88instructionSize (lineNode *pl)
   c1 = s1c88_opclass (op1start);
   c2 = s1c88_opclass (op2start);
 
-  /* The sizes below are the S1C88 encodings (docs/s1c88/instruction-set.md
-     §4.3.3).  scripts/insn-size-check.sh assembles every line the compiler
-     emits and compares against this model (SDCC88_INSN_SIZE_DUMP=1, see the
-     dump loop at the end of genS1C88Code).  An UNDER-estimate lets the jp->jrs
-     peephole (labelInRange) emit a short branch whose displacement overflows;
-     an over-estimate only costs a missed shortening. */
+  /* An under-estimated size could make labelInRange() accept a short branch
+     whose displacement overflows; an over-estimate only misses a shortening. */
 
   if(ISINST(pl->line, "ld"))
     return (op1start && op2start) ? s1c88_ldSize (op1start, op2start) : 4;

@@ -75,7 +75,6 @@ float default_operand_cost(const operand *o, const assignment &a, unsigned short
                 }
 
               // Penalty for not placing 2- and 4-byte variables in register pairs
-              // Todo: Extend this once the register allocator can use registers other than bc, de:
               if ((size == 2 || size == 4) &&
                   (byteregs[1] != byteregs[0] + 1 || byteregs[0] != REG_L)) // Todo: also treat BA (low byte A) as a pair here?
                 c += 2.0f;
@@ -699,11 +698,6 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
   if(unused_L && unused_H)
     return(true);   // Register HL not in use.
 
-#if 0
-  if (ic->key == 3)
-    std::cout << "HLinst_ok: at (" << i << ", " << ic->key << ")\nL = (" << ia.registers[REG_L][0] << ", " << ia.registers[REG_L][1] << "), H = (" << ia.registers[REG_H][0] << ", " << ia.registers[REG_H][1] << ")inst " << i << ", " << ic->key << "\n";
-#endif
-
   const operand *left = IC_LEFT(ic);
   const operand *right = IC_RIGHT(ic);
   const operand *result = IC_RESULT(ic);
@@ -722,16 +716,6 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
   bool dying_H = result_in_H || dying.find(ia.registers[REG_H][1]) != dying.end() || dying.find(ia.registers[REG_H][0]) != dying.end();
 
   bool result_only_HL = (result_in_L || unused_L || dying_L) && (result_in_H || unused_H || dying_H);
-
-#if 0
-  if (ic->key == 6)
-    {
-      std::cout << "  Result in L: " << result_in_L << ", result in H: " << result_in_H << "\n";
-      std::cout << "  Unsued L: " << unused_L << ", unused H: " << unused_H << "\n";
-      std::cout << "  Dying L: " << dying_L << ", dying H: " << dying_H << "\n";
-      std::cout << "  Result only HL: " << result_only_HL << "\n";
-    }
-#endif
 
   // For some iCodes, code generation can handle anything.
   if(ic->op == '~' || ic->op == CALL || ic->op == RETURN || ic->op == LABEL || ic->op == GOTO ||
@@ -881,15 +865,6 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
   if((ic->op == '=' || ic->op == CAST) && !POINTER_GET(ic) && !input_in_HL)
     return(true);
 
-#if 0
-  if(ic->key == 6)
-    {
-      std::cout << "HLinst_ok: L = (" << ia.registers[REG_L][0] << ", " << ia.registers[REG_L][1] << "), H = (" << ia.registers[REG_H][0] << ", " << ia.registers[REG_H][1] << ")inst " << i << ", " << ic->key << "\n";
-      std::cout << "Result in L: " << result_in_L << ", result in H: " << result_in_H << "\n";
-      std::cout << "HL default drop at " << ic->key << ", operation: " << ic->op << "\n";
-    }
-#endif
-
   // Replaces former default drop here.
   if (ic->op == GET_VALUE_AT_ADDRESS || POINTER_SET(ic) || ic->op == ADDRESS_OF || ic->op == '*' || ic->op == '/' || ic->op == '%' || ic->op == JUMPTABLE) // Some operations always use hl ('/' and '%' are the native DIV: HL / A -> L, H). TODO: See if they can be changed to save / restore a hl in use or use hl only when free.
     return(false);
@@ -903,9 +878,6 @@ template <class G_t, class I_t>
 static bool IYinst_ok(const assignment &a, unsigned short int i, const G_t &G, const I_t &I)
 {
   const iCode *ic = G[i].ic;
-
-  // IY always unused on sm83.
-  
 
   const i_assignment_t &ia = a.i_assignment;
 
@@ -1007,16 +979,6 @@ static bool IYinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
   if(ic->op == LEFT_OP)
     return(true);
 
-#if 0
-  if(ic->key == 32)
-    {
-      std::cout << "B IYinst_ok: Assignment: ";
-      //print_assignment(a);
-      std::cout << "\n";
-      std::cout << "2IYinst_ok: at (" << i << ", " << ic->key << ")\nIYL = (" << ia.registers[REG_IYL][0] << ", " << ia.registers[REG_IYL][1] << "), IYH = (" << ia.registers[REG_IYH][0] << ", " << ia.registers[REG_IYH][1] << ")inst " << i << ", " << ic->key << "\n";
-    }
-#endif
-
   if(!result_in_IY && !input_in_IY &&
     (ic->op == '=' || ic->op == CAST && getSize(operandType(IC_RIGHT (ic))) >= 2 && (getSize(operandType(IC_RESULT (ic))) <= getSize(operandType(IC_RIGHT (ic))) || !IS_SPEC(operandType(IC_RIGHT (ic))) || SPEC_USIGN(operandType(IC_RIGHT(ic))))) &&
     operand_is_pair(IC_RESULT(ic), a, i, G)) // DirSpace access won't use iy here.
@@ -1027,14 +989,6 @@ static bool IYinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
 
   if(input_in_IY && !result_in_IY && ic->op == GET_VALUE_AT_ADDRESS)
     return(true);
-
-#if 0
-  if(ic->key == 99)
-    {
-      std::cout << "Default drop.\n";
-      std::cout << "result is pair: " << operand_is_pair(IC_RESULT(ic), a, i, G) << "\n";
-    }
-#endif
 
   return(false);
 }
@@ -1317,9 +1271,7 @@ static float rough_cost_estimate(const assignment &a, unsigned short int i, cons
         c += 2.0f;
   }
 
-  // An artificial ordering of assignments (the inherited version keyed this on
-  // DE being unused, which was always true here; keep the constant terms so the
-  // cost values stay bit-identical).
+  // An artificial ordering of assignments.
   c += 0.001f;
   c += 0.0001f;
 
@@ -1358,7 +1310,7 @@ static float rough_cost_estimate(const assignment &a, unsigned short int i, cons
 // Code for another ic is generated when generating this one. Mark the other as generated.
 static void extra_ic_generated(iCode *ic)
 {
-  // djnz
+  // Decrement and branch
   if(ic->op == '-' && ic->next && ic->next->op == IFX && ic->next->left->key == ic->result->key && getSize (operandType (ic->result)) == 1)
     {
       iCode *ifx = ic->next;

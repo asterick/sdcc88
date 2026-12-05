@@ -460,20 +460,6 @@ replace restart {
 } if canJoinRegs(%2 %1 %7), same(%3 %7), canJoinRegs(%5 %4 %6), notUsed(%3)
 
 replace restart {
-	ld	a, (hl)
-	%4	hl
-	ld	h, (hl)
-	ld	l, a
-	push	hl
-} by {
-	; common peephole 49 pushed %3 instead of hl.
-	ld	%1, (hl)
-	%4	hl
-	ld	%2, (hl)
-	push	%3
-} if same(%4 'inc' 'dec'), unusedReg(%3 'ba'), canSplitReg(%3 %2 %1), notUsed('hl')
-
-replace restart {
 	ld	%3, %1
 	push	%3
 } by {

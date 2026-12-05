@@ -1,5 +1,5 @@
 /*-------------------------------------------------------------------------
-  gen.c - code generator for the Epson S1C88 (sdcc88; derived from the z80 port).
+  gen.c - code generator for the Epson S1C88.
 
   Copyright (C) 1998, Sandeep Dutta . sandeep.dutta@usa.net
   Copyright (C) 1999, Jean-Louis VERN.jlvern@writeme.com
@@ -234,9 +234,7 @@ static struct asmop *const ASMOP_ZERO = &asmop_zero;
 static struct asmop *const ASMOP_ONE = &asmop_one;
 static struct asmop *const ASMOP_MONE = &asmop_mone;
 
-/* Indexed by register ordinal (asmopregs[idx]); order matches ralloc.h:
-   A_IDX, B_IDX, L_IDX, H_IDX, IYL_IDX, IYH_IDX.  (It used to keep the z80's
-   C/D/E holes at 4..6 with IYL/IYH at 7..8, so asmopregs[IYL_IDX] was NULL.) */
+/* Indexed by register ordinal, in the order of ralloc.h. */
 static asmop *asmopregs[] = { &asmop_a, &asmop_b, &asmop_l, &asmop_h, &asmop_iyl, &asmop_iyh };
 
 // Init aop as a an asmop for data in registers, as given by the -1-terminated array regidx.
@@ -550,7 +548,7 @@ isPairInUse (PAIR_ID id, const iCode * ic)
     }
   else
     {
-      wassertl (0, "Only implemented for DE, BC and BA");
+      wassertl (0, "Only implemented for BA");
       return TRUE;
     }
 }
@@ -1300,54 +1298,6 @@ _emitMove3 (asmop *to, int to_offset, asmop *from, int from_offset)
   emit3_o (A_LD, to, to_offset, from, from_offset);
 }
 
-#if 0
-static const char *aopNames[] =
-{
-  "AOP_INVALID",
-  "AOP_LIT",
-  "AOP_REG",
-  "AOP_DIR",
-  "AOP_SFR",
-  "AOP_STK",
-  "AOP_IMMD",
-  "AOP_CRY",
-  "AOP_IY",
-  "AOP_HL",
-  "AOP_EXSTK",
-  "AOP_PAIRPT",
-  "AOP_DUMMY"
-};
-
-static void
-aopDump (const char *plabel, asmop * aop)
-{
-  int i;
-  char regbuf[9];
-  char *rbp = regbuf;
-
-  emitDebug ("; Dump of %s: type %s size %u", plabel, aopNames[aop->type], aop->size);
-  switch (aop->type)
-    {
-    case AOP_EXSTK:
-    case AOP_STK:
-      emitDebug (";  aop_stk %d", aop->aopu.aop_stk);
-      break;
-    case AOP_REG:
-      for (i = aop->size - 1; i >= 0; i--)
-        *rbp++ = *(aop->aopu.aop_reg[i]->name);
-      *rbp = '\0';
-      emitDebug (";  reg = %s", regbuf);
-      break;
-    case AOP_PAIRPTR:
-      emitDebug (";  pairptr = (%s)", _pairs[aop->aopu.aop_pairId].name);
-
-    default:
-      /* No information. */
-      break;
-    }
-}
-#endif
-
 static void
 _moveA (const char *moveFrom)
 {
@@ -1380,7 +1330,7 @@ getPairName (asmop *aop)
   return NULL;
 }
 
-/** Returns TRUE if the registers used in aop form a pair (BC, DE, HL) */
+/** Returns TRUE if the registers used in aop form a pair */
 static bool
 isPair (const asmop *aop)
 {
@@ -1515,13 +1465,10 @@ static asmop *
 aopForSym (const iCode * ic, symbol * sym, bool requires_a)
 {
   asmop *aop;
-  memmap *space;
 
   wassert (ic);
   wassert (sym);
   wassert (sym->etype);
-
-  space = SPEC_OCLS (sym->etype);
 
   /* if already has one */
   if (sym->aop)
@@ -1552,13 +1499,8 @@ aopForSym (const iCode * ic, symbol * sym, bool requires_a)
       return aop;
     }
 
-  /* special case for a function: its address is a 3-byte banked value on the
-     S1C88 (PC + bank), exactly like a function POINTER — byte 2 is the real
-     bank, #((sym) >> 16), via aopGet's IMMD slicing.  With the z80's size 2
-     every runtime formation of a code pointer (`p = f`, `return f`, pushing
-     `f` as an fptr argument) zero-filled the bank byte, so a function the
-     linker placed outside bank 0 was dispatched into bank 0 (static
-     initializers were right: printIvalFuncPtr emits all three bytes). */
+  /* The address of a function is three bytes, like a function pointer:
+     byte 2 is the bank. */
   if (IS_FUNC (sym->type))
     {
       sym->aop = aop = newAsmop (AOP_IMMD);
@@ -1567,20 +1509,12 @@ aopForSym (const iCode * ic, symbol * sym, bool requires_a)
       return aop;
     }
 
-  /* S1C88: __sfr space falls through to the ordinary absolute-memory aops —
-     the hardware registers are memory-mapped (no separate I/O space), so
-     AOP_SFR is never created. */
-
   /* only remaining is far space */
   /* in which case DPTR gets the address */
   sym->aop = aop = newAsmop (AOP_IY);
 
   aop->size = getSize (sym->type);
   aop->aopu.aop_dir = sym->rname;
-
-  /* if it is in code space */
-  if (IN_CODESPACE (space))
-    aop->code = 1;
 
   return aop;
 }
@@ -1654,46 +1588,6 @@ aopForRemat (symbol *sym)
 
   return aop;
 }
-
-#if 0 // No longer used?
-/*-----------------------------------------------------------------*/
-/* regsInCommon - two operands have some registers in common       */
-/*-----------------------------------------------------------------*/
-static bool
-regsInCommon (operand * op1, operand * op2)
-{
-  symbol *sym1, *sym2;
-  int i;
-
-  /* if they have registers in common */
-  if (!IS_SYMOP (op1) || !IS_SYMOP (op2))
-    return FALSE;
-
-  sym1 = OP_SYMBOL (op1);
-  sym2 = OP_SYMBOL (op2);
-
-  if (sym1->nRegs == 0 || sym2->nRegs == 0)
-    return FALSE;
-
-  for (i = 0; i < sym1->nRegs; i++)
-    {
-      int j;
-      if (!sym1->regs[i])
-        continue;
-
-      for (j = 0; j < sym2->nRegs; j++)
-        {
-          if (!sym2->regs[j])
-            continue;
-
-          if (sym2->regs[j] == sym1->regs[i])
-            return TRUE;
-        }
-    }
-
-  return FALSE;
-}
-#endif
 
 /*-----------------------------------------------------------------*/
 /* operandsEqu - equivalent                                        */
@@ -1790,8 +1684,8 @@ aopSame (const asmop *aop1, int offset1, const asmop *aop2, int offset2, int siz
         continue;
 
       // Same file-scope variable.
-      if ((aop1->type == AOP_DIR || aop1->type == AOP_HL || aop1->type == AOP_IY) &&
-        (aop2->type == AOP_DIR || aop2->type == AOP_HL || aop2->type == AOP_IY) &&
+      if ((aop1->type == AOP_HL || aop1->type == AOP_IY) &&
+        (aop2->type == AOP_HL || aop2->type == AOP_IY) &&
         offset1 == offset2 && !strcmp(aop1->aopu.aop_dir, aop2->aopu.aop_dir))
         return (true);
   
@@ -2245,7 +2139,6 @@ aopGetLitWordLong (const asmop *aop, int offset, bool with_hash)
 
     case AOP_REG:
     case AOP_STK:
-    case AOP_DIR:
     case AOP_STL:
     case AOP_CRY:
     case AOP_EXSTK:
@@ -2955,13 +2848,6 @@ aopGet (asmop *aop, int offset, bool bit16)
             }
           break;
 
-        case AOP_DIR:
-          wassert (0); // AOP_DIR: direct space, unused on the S1C88
-          emit2 ("ld a, (%s+%d)", aop->aopu.aop_dir, offset);
-          cost2 (3, 13);
-          dbuf_append_char (&dbuf, 'a');
-          break;
-
         case AOP_REG:
           if (bit16)
             {
@@ -3065,7 +2951,7 @@ isConstantString (const char *s)
   return (*s == '#' || *s == '$');
 }
 
-#define AOP_NEEDSACC(x) ((x)->aop && (((x)->aop->type == AOP_CRY) || ((x)->aop->type == AOP_SFR)))
+#define AOP_NEEDSACC(x) ((x)->aop && (x)->aop->type == AOP_CRY)
 #define AOP_IS_PAIRPTR(x, p) ((x)->aop->type == AOP_PAIRPTR && (x)->aop->aopu.aop_pairId == (p))
 
 static bool
@@ -3115,14 +3001,6 @@ aopPut (asmop *aop, const char *s, int offset)
     {
     case AOP_DUMMY:
       _moveA (s);               /* in case s is volatile */
-      break;
-
-    case AOP_DIR:
-      /* Direct.  Hmmm. */
-      wassert (0); // AOP_DIR: direct space, unused on the S1C88
-      if (strcmp (s, "a"))
-        emit2 ("ld a, %s", s);
-      emit2 ("ld (%s+%d),a", aop->aopu.aop_dir, offset);
       break;
 
     case AOP_REG:
@@ -3246,7 +3124,7 @@ aopPut (asmop *aop, const char *s, int offset)
       break;
 
     default:
-      dbuf_destroy (&dbuf); fprintf (stderr, "AOP_DIR: %d\n",AOP_DIR);
+      dbuf_destroy (&dbuf);
       fprintf (stderr, "aop->type: %d\n", aop->type);
       werror (E_INTERNAL_ERROR, __FILE__, __LINE__, "aopPut got unsupported aop->type");
       exit (0);
@@ -3287,10 +3165,6 @@ poppairwithsavedreg (PAIR_ID pair, short survivingreg, short tempreg)
 static void
 cheapMove (asmop *to, int to_offset, asmop *from, int from_offset, bool a_dead)
 {
-#if 0
-  emitDebug ("; cheapMove");
-#endif
-
   if (aopInReg (to, to_offset, A_IDX))
     a_dead = true;
 
@@ -3454,7 +3328,7 @@ cheapMove (asmop *to, int to_offset, asmop *from, int from_offset, bool a_dead)
       emit2 ("ld (%s+%d), a", to->aopu.aop_dir, to_offset);
       cost2 (3, 13);
     }
-  else if (!aopInReg (to, to_offset, A_IDX) && !aopInReg (from, from_offset, A_IDX) && (from->type == AOP_DIR || (to->type == AOP_HL || to->type == AOP_IY || to->type == AOP_EXSTK || to->type == AOP_STK) && (from->type == AOP_HL || from->type == AOP_IY || from->type == AOP_EXSTK || from->type == AOP_STK) || (to->type == AOP_HL || to->type == AOP_EXSTK) && (aopInReg(from, from_offset, L_IDX) || aopInReg(from, from_offset, H_IDX))) || to->type == AOP_PAIRPTR && from->type == AOP_PAIRPTR)
+  else if (!aopInReg (to, to_offset, A_IDX) && !aopInReg (from, from_offset, A_IDX) && ((to->type == AOP_HL || to->type == AOP_IY || to->type == AOP_EXSTK || to->type == AOP_STK) && (from->type == AOP_HL || from->type == AOP_IY || from->type == AOP_EXSTK || from->type == AOP_STK) || (to->type == AOP_HL || to->type == AOP_EXSTK) && (aopInReg(from, from_offset, L_IDX) || aopInReg(from, from_offset, H_IDX))) || to->type == AOP_PAIRPTR && from->type == AOP_PAIRPTR)
     {
       if (!a_dead)
         _push (PAIR_A_SC);
@@ -3474,7 +3348,7 @@ cheapMove (asmop *to, int to_offset, asmop *from, int from_offset, bool a_dead)
          ld d(ix),a` while A carried a surviving byte of the OR operand.) */
       bool stages_through_a = (from->type == AOP_LIT || from->type == AOP_IMMD) &&
         (to->type == AOP_STK || to->type == AOP_EXSTK || to->type == AOP_IY ||
-         to->type == AOP_DIR || to->type == AOP_PAIRPTR);
+         to->type == AOP_PAIRPTR);
       if (!a_dead && stages_through_a)
         _push (PAIR_A_SC);
       if (!regalloc_dry_run)
@@ -3762,10 +3636,7 @@ genCopy (asmop *result, int roffset, asmop *source, int soffset, int sizex, bool
 
   // Now do the register shuffling.
 
-  // Try to use:
-  // TLCS-90 ld rr, rr
-  // All: push rr / pop iy
-  // All: push iy / pop rr
+  // Try to use push rr / pop iy or push iy / pop rr.
   for (int i = 0; i + 1 < n; i++)
     {
       if (assigned[i] || assigned[i + 1])
@@ -4116,7 +3987,7 @@ genMove_o (asmop *result, int roffset, asmop *source, int soffset, int size, boo
         }
 
       if (i + 1 < size && getPairId_o(source, soffset + i) != PAIR_INVALID &&
-        (result->type == AOP_IY || result->type == AOP_DIR || result->type == AOP_HL && (getPairId_o(source, soffset + i) == PAIR_HL || !hl_dead)))
+        (result->type == AOP_IY || result->type == AOP_HL && (getPairId_o(source, soffset + i) == PAIR_HL || !hl_dead)))
         {
           emit2 ("ld !mems, %s", aopGetLitWordLong (result, roffset + i, false), _pairs[getPairId_o(source, soffset + i)].name);
           if (getPairId_o(source, soffset + i) == PAIR_HL)
@@ -4127,7 +3998,7 @@ genMove_o (asmop *result, int roffset, asmop *source, int soffset, int size, boo
           continue;
         }
       else if (i + 1 < size && soffset + i + 1 < source->size && getPairId_o(result, roffset + i) != PAIR_INVALID &&
-        (source->type == AOP_IY || source->type == AOP_DIR || source->type == AOP_HL && (getPairId_o(result, roffset + i) == PAIR_HL || !hl_dead)))
+        (source->type == AOP_IY || source->type == AOP_HL && (getPairId_o(result, roffset + i) == PAIR_HL || !hl_dead)))
         {
           emit2 ("ld %s, !mems", _pairs[getPairId_o(result, roffset + i)].name, aopGetLitWordLong (source, soffset + i, false));
           if (getPairId_o(result, roffset + i) == PAIR_HL)
@@ -4149,7 +4020,7 @@ genMove_o (asmop *result, int roffset, asmop *source, int soffset, int size, boo
           continue;
         }
       else if (i + 1 < size &&
-        (result->type == AOP_IY || result->type == AOP_DIR || result->type == AOP_HL) &&
+        (result->type == AOP_IY || result->type == AOP_HL) &&
         source->type == AOP_IMMD && hl_dead)
         {
           genMove_o (ASMOP_HL, 0, source, soffset + i, 2, a_dead, true, iy_dead, f_dead);
@@ -4158,7 +4029,7 @@ genMove_o (asmop *result, int roffset, asmop *source, int soffset, int size, boo
           continue;
         }
 
-      // 16-bit load into register might be cheaper than 8-bit, if the latter has to go through a. For bc and de it is only worth it if a would have to be saved.
+      // 16-bit load into register might be cheaper than 8-bit, if the latter has to go through a.
       if ((optimize.allow_unsafe_read || i + 1 == size && soffset + i + 1 <= source->size) && result->type == AOP_REG && !aopInReg (result, roffset + i, A_IDX) &&
         (i + 1 == size || soffset + i + 1 >= source->size) && (source->type == AOP_HL && fetchLitPair (PAIR_HL, source, soffset + i, f_dead, true) || source->type == AOP_IY))
         {
@@ -4323,16 +4194,9 @@ adjustStack (int n, bool af_free, bool hl_free, bool iy_free)
   _G.stack.pushed -= n;
 
 
-  /* S1C88: move SP with native ops. The classic stack-adjust idiom this function otherwise emits
-     (push/pop af, pop bc/de, inc/dec sp) is illegal or flag-unsafe here — there
-     is no AF/BC/DE register, and even inc/dec sp set Z C V N.
-       - reserve (n<0): push a filler pair/byte. PUSH leaves flags untouched and
-         needs no free register (the pushed value is overwritten before use), so
-         this is always valid regardless of register pressure.
-       - free (n>0): when flags are dead, one `add sp,#n` (signed 16-bit imm,
-         either direction); otherwise pop into a genuinely-free pair (HL/IY) to
-         preserve flags. (An earlier version also took `de_free`/`bc_free` hints —
-         meaningless on the S1C88, removed with the phantom registers.) */
+  /* To reserve space, push a filler pair or byte: PUSH leaves the flags
+     alone and needs no free register. To free space, use add sp, #n when the
+     flags are dead, otherwise pop into a free pair. */
   {
       /* reserve, large frame: one native SP adjust is a fixed 4 bytes for any m,
          whereas the push filler costs m/2 bytes (`push hl`, 1 byte each) plus 2
@@ -4859,8 +4723,7 @@ genIpush (const iCode *ic)
 
         if (getPairId_o (IC_LEFT (ic)->aop, size - 2) != PAIR_INVALID || aluPairId (IC_LEFT (ic)->aop, size - 2) == PAIR_BA)
           {
-            /* S1C88: getPairId_o doesn't recognize BA, so push the low word already
-               in B:A directly (`push ba`) instead of shuffling it into phantom BC. */
+            /* A low word that is already in BA is pushed from there. */
             PAIR_ID pp = getPairId_o (IC_LEFT (ic)->aop, size - 2);
             if (pp == PAIR_INVALID)
               pp = PAIR_BA;
@@ -4871,10 +4734,6 @@ genIpush (const iCode *ic)
               cost2 (1, 11);
             d = 2;
           }
-#if 0 // Fails regression tests. Simulator issue regarding flags?
-        // Push a 16-bit zero via the flag-setup hack.
-        
-#endif
         else if (size >= 2 &&
           (hl_free || ba_free || iy_free ||
           aopInReg (IC_LEFT (ic)->aop, size - 1, B_IDX) && a_free || b_free && aopInReg (IC_LEFT (ic)->aop, size - 2, A_IDX) ||
@@ -5383,7 +5242,7 @@ genCall (const iCode *ic)
         }
     }
 
-  if (tailjump && SomethingReturned) // Explicitly check for matching registers, as otherwise calls between __sdcccall(1) and __z88dk_fastcall will go wrong.
+  if (tailjump && SomethingReturned) // The return value has to be in the same registers.
     for (int i = 0; i < IC_RESULT (ic)->aop->size; i++)
       if (!aopInReg (aopRet (currFunc->type), 0, aopRet (ftype)->aopu.aop_reg[0]->rIdx))
         tailjump = false;
@@ -5918,8 +5777,6 @@ genEndFunction (iCode *ic)
 static void
 genRet (const iCode *ic)
 {
-  /* Errk.  This is a hack until I can figure out how
-     to cause dehl to spill on a call */
   int size, offset = 0;
 
   /* if we have no return value then
@@ -5936,12 +5793,6 @@ genRet (const iCode *ic)
     {
  if (size > 0) // SDCC supports GCC extension of returning void
         {
-          // A struct/union return-by-value (bigreturn) has aopRet()==NULL: the
-          // result must be copied to the caller's hidden buffer, not moved to a
-          // return register. `return *q` lowers to a small (pointer-sized) operand
-          // here, so it slips past the size<=4 && !IS_STRUCT guard. Copying it is
-          // not implemented yet (needs the bigreturn/ldir struct-copy work); flag
-          // it cleanly instead of calling genMove with a NULL destination (SIGSEGV).
           if (aopRet (currFunc->type))
             genMove (aopRet (currFunc->type), IC_LEFT (ic)->aop, true, true, true);
           else
@@ -6011,11 +5862,10 @@ genRet (const iCode *ic)
         }
       while (--size);
     }
-  else if (IC_LEFT (ic)->aop->type == AOP_STK || IC_LEFT (ic)->aop->type == AOP_EXSTK || (IC_LEFT (ic)->aop->type == AOP_DIR || IC_LEFT (ic)->aop->type == AOP_IY))
+  else if (IC_LEFT (ic)->aop->type == AOP_STK || IC_LEFT (ic)->aop->type == AOP_EXSTK || (IC_LEFT (ic)->aop->type == AOP_IY))
     {
       setupPairFromSP (PAIR_HL, _G.stack.offset + (_G.stack.param_offset - 2) + _G.stack.pushed + (_G.omitFramePtr ? 0 : 2) + 3 /* hidden return-ptr offset: locals/temps + param shifts MINUS the hidden-ptr's own 2-byte self-shift (added near genFunction for OTHER args) + saved IX (only if !omit) + the always-present 3-byte CB:PC max-mode return frame */);
-      /* IY = dest (the caller's hidden return-buffer pointer, 2 bytes via [HL]).
-         S1C88 has no DE; the 16-bit `ld iy,(hl)` reads the pointer in one go. */
+      /* IY = the caller's hidden return-buffer pointer. */
       emit2 ("ld iy, !*hl");
       cost2 (2, 14);
       if (IC_LEFT (ic)->aop->type == AOP_STK || IC_LEFT (ic)->aop->type == AOP_EXSTK)
@@ -6376,11 +6226,8 @@ setupToPreserveCarry (asmop *result, asmop *left, asmop *right, const iCode *ic)
 {
   wassert (left && right);
 
-  /* S1C88: the arrangement for three distinct carry-destroying operands
-     (right -> HL, result -> a DE pointer, left via the cached IY extended-
-     stack access) needs a third pointer pair we don't have.  Collapse left
-     into result first — a carry-free copy ahead of the chain — then run the
-     chain in place: left/result share the IY pointer, right gets HL. */
+  /* With only two pointer pairs, copy left into result first, then run the
+     carry chain in place: left and result share IY, right gets HL. */
   if (couldDestroyCarry (right) && couldDestroyCarry (result) && couldDestroyCarry (left) &&
     left != result && right != result)
     {
@@ -6681,10 +6528,8 @@ genPlus (iCode * ic)
         }
       else if (!maskedword && leftop->type == AOP_STL && !i && i + 1 < size && hl_dead && (size <= 2 || leftop->type != AOP_EXSTK /* (hl) would be pointed to result, overwritten by addition here */))
         {
-          /* S1C88: the 2nd ALU pair is BA. Move the addend into
-             BA and `add hl, ba`; save/restore BA when it isn't dead (never fall
-             back to the nonexistent DE). Setting up HL from the AOP_STL address
-             is `ld hl,#off; add hl,sp` — it never touches A/B, so BA survives. */
+          /* Move the addend into BA and add hl, ba, saving BA when it is live.
+             Setting up HL from the stack address does not touch BA. */
           const bool save_ba = !isPairDead (PAIR_BA, ic);
           if (save_ba)
             _push (PAIR_BA);
@@ -7274,7 +7119,7 @@ genMinus (const iCode *ic, const iCode *ifx)
         {
           cheapMove (ic->result->aop, 0, ic->left->aop, 0, isRegDead (A_IDX, ic));
           emit3 (A_DEC, ic->result->aop, 0);
-          if (aopInReg (ic->result->aop, 0, B_IDX) && IC_TRUE (ifx)) // This jump can likely be optimized to djnz.
+          if (aopInReg (ic->result->aop, 0, B_IDX) && IC_TRUE (ifx)) // This jump can likely be optimized to djr.
             {
               // cost2 can't handle negative costs, so we do this manually.
               regalloc_dry_run_cost_bytes--; 
@@ -7374,10 +7219,7 @@ genMultOneChar (const iCode * ic)
   if (ic->left->aop->size > 1 || ic->right->aop->size > 2)
     wassertl (0, "Large multiplication is handled through support function calls.");
 
-  /* S1C88: native MLT computes HL <- L * A (unsigned 8x8->16, CE D8,
-     2 bytes / 12 cycles; a MODEL1/3 instruction — present on the Pokémon
-     Mini core). Replaces the shift-add loop, which needed a
-     nonexistent DE pair and a B counter. Only A, L, H are touched. */
+  /* MLT computes HL <- L * A (unsigned 8x8->16). Only A, L, H are touched. */
 
   /* A live with a non-operand value? Save it byte-granular — by rSurv the
      result is never in the saved set, so restoring after the result is
@@ -8067,14 +7909,6 @@ genIfxJump (iCode * ic, char *jval)
     emit2 ("jp %s, !tlabel", inst, labelKey2num (jlbl->key));
   cost2 (3, 10.0f); // Assume either way equally likely.
 }
-
-#if DISABLED
-static const char *
-_getPairIdName (PAIR_ID id)
-{
-  return _pairs[id].name;
-}
-#endif
 
 /* S1C88: emit an 8-bit ALU op `inst a, <src@soffset>` (sub/sbc/cp/and/or/...).
    The S1C88 8-bit ALU can only source A, B, memory or an
@@ -8893,14 +8727,9 @@ gencjneshort (operand *left, operand *right, symbol *lbl, const iCode *ic)
               left = t;
             }
 
-          /* S1C88 native 16-bit equality compare. A 16-bit `cp` on the two ALU
-             pairs (HL, BA) sets Z iff equal, replacing the `cp a,a; sbc hl,
-             <bc/de>` idiom — BC/DE aren't S1C88 ALU pairs, so `sbc hl,bc` is
-             illegal. Equality is symmetric, so we put the two 16-bit chunks in
-             HL and BA (whichever way needs the fewest moves) and compare. At
-             least one chunk must already be in an ALU pair; the other is loaded
-             into the (disjoint) free pair. One pair is always BA, so A is part
-             of an operand throughout — loads must not use A as scratch. */
+          /* A 16-bit cp of HL and BA sets Z iff they are equal. Equality is
+             symmetric, so the two chunks go into HL and BA whichever way needs
+             fewer moves. */
           if (size >= 1)
             {
               PAIR_ID lp = aluPairId (left->aop, offset);
@@ -9419,7 +9248,6 @@ genAnd (const iCode * ic, iCode * ifx)
               sizel--;
               offset++;
             }
-          /* Z180 has non-destructive and. */
           else if (!isRegDead (A_IDX, ic) && bytelit == 0x0ff && !aopInReg (left->aop, offset, A_IDX) && left->aop->type == AOP_REG && !aopInReg (left->aop, offset, IYL_IDX) && !aopInReg (left->aop, offset, IYH_IDX))
             {
               emit3_shift (A_RLC, left->aop, offset, ic);
@@ -9746,7 +9574,7 @@ genOr (const iCode * ic, iCode * ifx)
           i += 2;
           continue;
         }
-      else if (left->aop->type == AOP_REG && right->aop->type == AOP_REG && aopIsLitVal (left->aop, i + 1, 1, 0x00) && aopIsLitVal (right->aop, i, 1, 0x00) && (aopInReg (right->aop, i + 1, H_IDX) && aopInReg (left->aop, i, L_IDX) || aopInReg (right->aop, i + 1, IYH_IDX) && aopInReg (left->aop, i, IYL_IDX)) && (result->aop->type == AOP_DIR || result->aop->type == AOP_HL || result->aop->type == AOP_IY))
+      else if (left->aop->type == AOP_REG && right->aop->type == AOP_REG && aopIsLitVal (left->aop, i + 1, 1, 0x00) && aopIsLitVal (right->aop, i, 1, 0x00) && (aopInReg (right->aop, i + 1, H_IDX) && aopInReg (left->aop, i, L_IDX) || aopInReg (right->aop, i + 1, IYH_IDX) && aopInReg (left->aop, i, IYL_IDX)) && (result->aop->type == AOP_HL || result->aop->type == AOP_IY))
         {
           asmop *source = ASMOP_HL;
           genMove_o (result->aop, i, source, 0, 2, isRegDead (A_IDX, ic), isRegDead (HL_IDX, ic), isRegDead (IY_IDX, ic), true);
@@ -11032,7 +10860,7 @@ genRot1 (iCode *ic)
         emit3w (A_ADD, ASMOP_HL, ASMOP_HL);
     }
   else if (s == 4 && (aopInReg (left->aop, 0, A_IDX) || aopSame (result->aop, 0, left->aop, 0, 1)) &&
-    (result->aop->type == AOP_DIR || result->aop->type == AOP_HL || result->aop->type == AOP_IY) && isPairDead (PAIR_HL, ic))
+    (result->aop->type == AOP_HL || result->aop->type == AOP_IY) && isPairDead (PAIR_HL, ic))
     {
       if (!aopSame (result->aop, 0, left->aop, 0, 1))
         cheapMove (result->aop, 0, ASMOP_A, 0, false);
@@ -11040,7 +10868,7 @@ genRot1 (iCode *ic)
       emit2 ("swap (hl)");
       cost2 (1, 3);
     }
-  else if ((s == 1 || s == 7) && aopSame (result->aop, 0, left->aop, 0, 1) && ((result->aop->type == AOP_EXSTK) || result->aop->type == AOP_DIR || result->aop->type == AOP_HL || result->aop->type == AOP_IY) && isPairDead (PAIR_HL, ic))
+  else if ((s == 1 || s == 7) && aopSame (result->aop, 0, left->aop, 0, 1) && ((result->aop->type == AOP_EXSTK) || result->aop->type == AOP_HL || result->aop->type == AOP_IY) && isPairDead (PAIR_HL, ic))
     {
       pointPairToAop (PAIR_HL, result->aop, 0);
       emit2 (s == 1 ? "rlc (hl)" : "rrc (hl)");
@@ -11986,9 +11814,8 @@ _moveFrom_tpair_ (asmop * aop, int offset, PAIR_ID pair)
 
 static void offsetPair (PAIR_ID pair, int val)
 {
-  // S1C88: HL/IX/IY all have a native `add pair,#imm` (3 B), so no scratch pair
-  // (DE/BC) and no push/pop are needed to add a constant offset. Small offsets
-  // are still cheaper as inc/dec (1 B each).
+  // HL, IX and IY have add pair, #imm (3 bytes); small offsets are cheaper
+  // as inc/dec (1 byte each).
   if (abs (val) < 4 || pair != PAIR_HL && pair != PAIR_IY && pair != PAIR_IX)
     {
       while (val)
@@ -12914,16 +12741,15 @@ genPointerGet (const iCode *ic)
       goto release;
     }
 
-  // Large memory-to-memory transfer to a stack destination.  The S1C88 has
-  // no ldir/DE, so copy with a native forward byte loop: HL = source pointer,
-  // IY = dest (SP-relative address), B = count.
+  // Large memory-to-memory transfer to a stack destination: a forward byte
+  // loop with HL = source pointer, IY = dest (SP-relative address), B = count.
   if (!bit_field && (result->aop->type == AOP_STK || result->aop->type == AOP_EXSTK) && size > 2 && size <= 255)
     {
       int fp_offset, sp_offset;
       bool s_hl = !isPairDead (PAIR_HL, ic);
       bool s_iy = !isPairDead (PAIR_IY, ic);
       bool s_ba = !isRegDead (B_IDX, ic);
-      bool s_af = !s_ba && !isRegDead (A_IDX, ic);
+      bool s_a = !s_ba && !isRegDead (A_IDX, ic);
       symbol *tlbl;
 
       if (s_hl)
@@ -12932,7 +12758,7 @@ genPointerGet (const iCode *ic)
         _push (PAIR_IY);
       if (s_ba)
         _push (PAIR_BA);
-      else if (s_af)
+      else if (s_a)
         _push (PAIR_A_SC);
 
       /* source pointer -> HL (IMMD folds rightval into the literal) */
@@ -12973,7 +12799,7 @@ genPointerGet (const iCode *ic)
 
       if (s_ba)
         _pop (PAIR_BA);
-      else if (s_af)
+      else if (s_a)
         _pop (PAIR_A_SC);
       if (s_iy)
         _pop (PAIR_IY);
@@ -13313,7 +13139,6 @@ genPackBits (sym_link * etype, operand * right, int pair, const iCode * ic)
           regalloc_dry_run_cost += (pair == PAIR_IX || pair == PAIR_IY) ? 3 : 1;
           return;
         }
-      /* (the S1C88 has no rld/rrd; nibble fields use the general and/or-mask merge below.) */
       else
         {
           /* Case with a bit-field length <8 and arbitrary source */
@@ -13558,17 +13383,15 @@ genPointerSet (iCode *ic)
       goto release;
     }
 
-  // Large memory-to-memory transfer from a stack source.  The S1C88 has no
-  // ldir/DE, so copy with a native forward byte loop: IY = dest pointer,
-  // HL = source (SP-relative), B = count.  size here is a scalar store (<= 8),
-  // well within the byte counter's range.
+  // Large memory-to-memory transfer from a stack source: a forward byte loop
+  // with IY = dest pointer, HL = source (SP-relative), B = count.
   if ((right->aop->type == AOP_STK || right->aop->type == AOP_EXSTK) && size > 2 && size <= 255)
     {
       int fp_offset, sp_offset;
       bool s_iy = !isPairDead (PAIR_IY, ic);
       bool s_hl = !isPairDead (PAIR_HL, ic);
       bool s_ba = !isRegDead (B_IDX, ic);
-      bool s_af = !s_ba && !isRegDead (A_IDX, ic);
+      bool s_a = !s_ba && !isRegDead (A_IDX, ic);
       symbol *tlbl;
 
       if (s_iy)
@@ -13577,7 +13400,7 @@ genPointerSet (iCode *ic)
         _push (PAIR_HL);
       if (s_ba)
         _push (PAIR_BA);
-      else if (s_af)
+      else if (s_a)
         _push (PAIR_A_SC);
 
       fetchPair (PAIR_IY, result->aop);
@@ -13607,7 +13430,7 @@ genPointerSet (iCode *ic)
 
       if (s_ba)
         _pop (PAIR_BA);
-      else if (s_af)
+      else if (s_a)
         _pop (PAIR_A_SC);
       if (s_hl)
         _pop (PAIR_HL);
@@ -14014,7 +13837,7 @@ genAssign (const iCode *ic)
 
   else
     {
-      if ((result->aop->type == AOP_REG || result->aop->type == AOP_STK || result->aop->type == AOP_EXSTK || result->aop->type == AOP_IY || result->aop->type == AOP_HL) && (right->aop->type == AOP_REG || right->aop->type == AOP_STK || right->aop->type == AOP_EXSTK || right->aop->type == AOP_LIT || right->aop->type == AOP_IMMD || right->aop->type == AOP_DIR || right->aop->type == AOP_IY || right->aop->type == AOP_HL))
+      if ((result->aop->type == AOP_REG || result->aop->type == AOP_STK || result->aop->type == AOP_EXSTK || result->aop->type == AOP_IY || result->aop->type == AOP_HL) && (right->aop->type == AOP_REG || right->aop->type == AOP_STK || right->aop->type == AOP_EXSTK || right->aop->type == AOP_LIT || right->aop->type == AOP_IMMD || right->aop->type == AOP_IY || right->aop->type == AOP_HL))
         genMove (result->aop, right->aop, isRegDead (A_IDX, ic), isPairDead (PAIR_HL, ic), isPairDead (PAIR_IY, ic));
       else
         while (size--)
@@ -14425,23 +14248,17 @@ genBuiltInMemcpy (const iCode *ic, int nparams, operand **pparams)
   else if (!(n = (unsigned int) ulFromVal (pparams[2]->aop->aopu.aop_lit))) /* Check for zero length copy. */
     goto done;
 
-  /* S1C88 has no ldir and no DE pair.  Copy with a forward byte loop
-       HL = source, IY = dest
-     which matches memcpy()'s no-overlap (forward) semantics, exactly like
-     ldir.  The counter is B for count <= 255 (djr nz) or the borrowed frame
-     pointer IX for larger counts (dec ix; jrs nz — IX isn't referenced inside
-     the loop, so it is saved/restored around it).  A variable (non-literal)
-     count uses the IX-counter loop below with a `cp ix,#0` zero guard. */
+  /* Copy with a forward byte loop, HL = source and IY = dest. The counter
+     is B for a count of up to 255, otherwise the frame pointer IX, which is
+     saved around the loop. A variable count also uses IX, after a zero test. */
   if (n != UINT_MAX)
     {
       bool wide = (n > 255);
       bool s_hl = !isPairDead (PAIR_HL, ic);
       bool s_iy = !isPairDead (PAIR_IY, ic);
-      /* A is the per-byte temp; B the narrow loop counter.  If B is needed and
-         live, save BA (covers A too, keeps the stack even); else save just A
-         via AF when live. */
+      /* A is the per-byte temp, B the narrow loop counter. */
       bool s_ba = !wide && !isRegDead (B_IDX, ic);
-      bool s_af = !s_ba && !isRegDead (A_IDX, ic);
+      bool s_a = !s_ba && !isRegDead (A_IDX, ic);
       symbol *tlbl;
 
       if (s_hl)
@@ -14450,7 +14267,7 @@ genBuiltInMemcpy (const iCode *ic, int nparams, operand **pparams)
         _push (PAIR_IY);
       if (s_ba)
         _push (PAIR_BA);
-      else if (s_af)
+      else if (s_a)
         _push (PAIR_A_SC);
 
       setupHLSrcIYDst (from, to);
@@ -14496,7 +14313,7 @@ genBuiltInMemcpy (const iCode *ic, int nparams, operand **pparams)
       spillPair (PAIR_IY);
       if (s_ba)
         _pop (PAIR_BA);
-      else if (s_af)
+      else if (s_a)
         _pop (PAIR_A_SC);
       if (s_iy)
         _pop (PAIR_IY);
@@ -14513,14 +14330,14 @@ genBuiltInMemcpy (const iCode *ic, int nparams, operand **pparams)
   {
     bool s_hl = !isPairDead (PAIR_HL, ic);
     bool s_iy = !isPairDead (PAIR_IY, ic);
-    bool s_af = !isRegDead (A_IDX, ic);          /* A is the per-byte temp */
+    bool s_a = !isRegDead (A_IDX, ic);          /* A is the per-byte temp */
     symbol *tlbl, *elbl;
 
     if (s_hl)
       _push (PAIR_HL);
     if (s_iy)
       _push (PAIR_IY);
-    if (s_af)
+    if (s_a)
       _push (PAIR_A_SC);
     _push (PAIR_IX);                              /* borrow the frame pointer */
 
@@ -14561,7 +14378,7 @@ genBuiltInMemcpy (const iCode *ic, int nparams, operand **pparams)
     _pop (PAIR_IX);
     spillPair (PAIR_HL);
     spillPair (PAIR_IY);
-    if (s_af)
+    if (s_a)
       _pop (PAIR_A_SC);
     if (s_iy)
       _pop (PAIR_IY);
@@ -15484,10 +15301,6 @@ genS1C88Code (iCode * lic)
       regalloc_dry_run_cost_states = 0;
       genS1C88iCode (ic);
 
-#if 0 // Helpful to debug "Unbalanced stack" errors.
-      printf("After ic %d (op %d): _G.stack.pushed: %d\n", ic->key, ic->op, _G.stack.pushed);
-#endif
-
 #ifdef DEBUG_DRY_COST
       emit2 ("; iCode %d (count %f) total costs: %u %lu %f\n", ic->key, ic->count, regalloc_dry_run_cost, regalloc_dry_run_cost_bytes, regalloc_dry_run_cost_states);
 #endif
@@ -15498,10 +15311,9 @@ genS1C88Code (iCode * lic)
   if (!options.nopeep)
     peepHole (&genLine.lineHead);
 
-  /* SDCC88_INSN_SIZE_DUMP=1 (scripts/insn-size-check.sh): size EVERY emitted
-     line through the peephole's model so the dump covers the whole output,
-     not only the lines a labelInRange() walk happened to visit. */
-  if (getenv ("SDCC88_INSN_SIZE_DUMP"))
+  /* Debugging aid: with SDCC_S1C88_INSN_SIZE_DUMP set, print the size the
+     peephole optimizer assumes for every emitted instruction. */
+  if (getenv ("SDCC_S1C88_INSN_SIZE_DUMP"))
     for (lineNode *pl = genLine.lineHead; pl; pl = pl->next)
       if (pl->line && !pl->isComment && !pl->isLabel && !pl->isDebug && pl->line[0] != ';' && pl->line[0] != '.')
         fprintf (stderr, "insn-size\t%d\t%s\n", s1c88instructionSize (pl), pl->line);

@@ -7,24 +7,18 @@
     hardware.  It allocates based on usage and how long the variable
     lives into registers or temporary memory on the stack.
 
-    On the S1C88 hl and ix and a are reserved for the code generator,
-    leaving bc and de for allocation.  iy is unusable due to currently
-    as it's only addressable as a pair.  The extra register pressure
-    from reserving hl is made up for by how much easier the sub
-    operations become.  You could swap hl for iy if the undocumented
-    iyl/iyh instructions are available.
+    The byte registers a, b, l and h are allocated; ix is the frame
+    pointer and iy is left to the code generator.
 
     The stack frame is the common ix-bp style.  Basically:
 
-    ix+4+n:     param 1
-    ix+4:       param 0
-    ix+2:       return address
+    ix+5+n:     param 1
+    ix+5:       param 0
+    ix+2:       return address (3 bytes)
     ix+0:       calling functions ix
     ix-n:       local variables
     ...
     sp:         end of local variables
-
-    There is currently no support for bit spaces or banked functions.
 
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License as

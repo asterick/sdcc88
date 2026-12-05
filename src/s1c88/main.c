@@ -260,11 +260,8 @@ _setDefaultOptions (void)
   options.intlong_rent = 1;
   options.float_rent = 1;
   options.noRegParams = 0;
-  /* Default code and data locations — the Pokémon Mini common-area memory map.
-     The cartridge header is a separate ABS area pinned at 0x2100 (in crt0); _CODE
-     holds the code and is pinned just AFTER the 208-byte header at 0x21D0 (the
-     conventional PM entry; the reset trampoline bjumps to __start here). _DATA is
-     near RAM at 0x1000 (RAM spans 0x1000-0x1FFF). Pinned via {z80bases} -> -b. */
+  /* The cartridge header ends at 0x21d0, where the code starts; RAM is at
+     0x1000. */
   options.code_loc = 0x21D0;
   options.data_loc = 0x1000;
 
@@ -510,16 +507,13 @@ PORT s1c88_port =
     NULL,
     NULL,
     1,                          /* CODE  is read-only */
-    false,                      // unqualified pointers cannot point to __sfr.
+    false,
     1                           /* No fancy alignments supported. */
   },
   { NULL, NULL },
   1,                            /* ABI revision */
-  /* stack: direction, bank_overhead, isr_overhead, call_overhead 5 =
-     3-byte CB:PC return frame (S1C88 MAXIMUM mode — every call pushes CB
-     and RET pops it; PokeMini-verified) + 2-byte saved IX frame pointer.
-     (The inherited value 4 assumed 2-byte minimum-mode frames — wrong for the
-     Pokémon Mini, whose 2MB banked ROM requires max mode.) */
+  /* The call overhead is the 3-byte CB:PC return frame of maximum mode plus
+     the saved frame pointer. */
   { -1, 0, 0, 5, 0, 3, 0 },
   { 
     -1,                         /* shifts never use support routines */

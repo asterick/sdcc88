@@ -80,7 +80,7 @@ done
 # ---------------------------------------------------------------------------
 # Phase 2: the compiler's size MODEL vs the assembler on EVERY line it emits.
 #
-# With SDCC88_INSN_SIZE_DUMP=1 the compiler prints "insn-size <bytes> <line>"
+# With SDCC_S1C88_INSN_SIZE_DUMP=1 the compiler prints "insn-size <bytes> <line>"
 # (peep.c s1c88instructionSize) for every emitted line of every function. We
 # compile the corpus + the emu cases under the three option sets, dedupe the
 # lines, assemble each one in isolation (`-g`: undefined symbols are externals)
@@ -100,7 +100,7 @@ if [ -x "$SDCCBIN" ]; then
     cc -std=gnu17 -E -P -x c -I "${REPO}/tests/emu" "$src" > "${OUT}/pp.c" 2>/dev/null || continue
     for opts in "" "--opt-code-speed" "--opt-code-size"; do
       # shellcheck disable=SC2086
-      SDCC88_INSN_SIZE_DUMP=1 "$SDCCBIN" -ms1c88 $opts --c1mode -o "${OUT}/pp.asm" < "${OUT}/pp.c" 2>&1 >/dev/null \
+      SDCC_S1C88_INSN_SIZE_DUMP=1 "$SDCCBIN" -ms1c88 $opts --c1mode -o "${OUT}/pp.asm" < "${OUT}/pp.c" 2>&1 >/dev/null \
         | grep '^insn-size' >> "${OUT}/dump" || true
     done
   done

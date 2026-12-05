@@ -28,10 +28,6 @@ typedef enum
   AOP_LIT = 1,
   /* Is in a register */
   AOP_REG,
-  /* Is in direct space */
-  AOP_DIR,
-  /* SFR space ($FF00 and above) */
-  AOP_SFR,
   /* Is on the stack */
   AOP_STK,
   /* Is an immediate value */
@@ -61,14 +57,12 @@ typedef struct asmop
   AOP_TYPE type;
   short coff;                   /* current offset */
   short size;                   /* total size */
-  unsigned code:1;              /* is in Code space */
-  unsigned paged:1;             /* in paged memory  */
   unsigned freed:1;             /* already freed    */
   union
   {
     value *aop_lit;             /* if literal */
     reg_info *aop_reg[4];       /* array of registers */
-    char *aop_dir;              /* if direct  */
+    char *aop_dir;              /* symbol name if in memory */
     char *aop_immd;             /* if immediate others are implied */
     int aop_stk;                /* stack offset when AOP_STK or AOP_STL*/
     int aop_pairId;             /* The pair ID */
