@@ -56,9 +56,9 @@ static struct
   lineNode *head;
 } _G;
 
-extern bool s1c88_regs_used_as_parms_in_calls_from_current_function[IYH_IDX + 1];
+extern bool s1c88_regs_used_as_parms_in_calls_from_current_function[IY_BYTE1_IDX + 1];
 extern bool s1c88_symmParm_in_calls_from_current_function;
-extern bool s1c88_regs_preserved_in_calls_from_current_function[IYH_IDX + 1];
+extern bool s1c88_regs_preserved_in_calls_from_current_function[IY_BYTE1_IDX + 1];
 
 /*-----------------------------------------------------------------*/
 /* unvisitLines - clear "visited" flag in all lines               */
@@ -176,7 +176,7 @@ s1c88MightBeParmInCallFromCurrentFunction(const char *what)
     return TRUE;
   if (strchr(what, 'a') && s1c88_regs_used_as_parms_in_calls_from_current_function[A_IDX])
     return true;
-  if (strstr(what, "iy") && (s1c88_regs_used_as_parms_in_calls_from_current_function[IYL_IDX] || s1c88_regs_used_as_parms_in_calls_from_current_function[IYH_IDX]))
+  if (strstr(what, "iy") && (s1c88_regs_used_as_parms_in_calls_from_current_function[IY_BYTE0_IDX] || s1c88_regs_used_as_parms_in_calls_from_current_function[IY_BYTE1_IDX]))
     return true;
 
   return false;
@@ -288,11 +288,6 @@ s1c88MightReadFlag(const lineNode *pl, const char *what)
 static bool
 s1c88MightRead(const lineNode *pl, const char *what)
 {
-  if(strcmp(what, "iyl") == 0 || strcmp(what, "iyh") == 0)
-    what = "iy";
-  if(strcmp(what, "ixl") == 0 || strcmp(what, "ixh") == 0)
-    what = "ix";
-
   if(ISINST(pl->line, "call") && strcmp(what, "sp") == 0)
     return TRUE;
 
@@ -591,12 +586,8 @@ callSurelyWrites (const lineNode *pl, const char *what)
     return !preserved_regs[L_IDX];
   if (!strcmp (what, "h"))
     return !preserved_regs[H_IDX];
-  if (!strcmp (what, "iyl"))
-    return !preserved_regs[IYL_IDX];
-  if (!strcmp (what, "iyh"))
-    return !preserved_regs[IYH_IDX];
   if (!strcmp (what, "iy"))
-    return !preserved_regs[IYL_IDX] && !preserved_regs[IYH_IDX];
+    return !preserved_regs[IY_BYTE0_IDX] && !preserved_regs[IY_BYTE1_IDX];
 
   return (false);
 }
@@ -604,11 +595,6 @@ callSurelyWrites (const lineNode *pl, const char *what)
 static bool
 s1c88SurelyWrites (const lineNode *pl, const char *what)
 {
-  if(strcmp(what, "iyl") == 0 || strcmp(what, "iyh") == 0)
-    what = "iy";
-  if(strcmp(what, "ixl") == 0 || strcmp(what, "ixh") == 0)
-    what = "ix";
-
   //ld a, #0x00
   if((ISINST(pl->line, "xor") || ISINST(pl->line, "sub")) && !strcmp(what, "a") &&
      (!strcmp(pl->line+4, "a, a") || !strcmp(pl->line+4, "a,a") || (!strchr(pl->line, ',') && !strcmp(pl->line+4, "a"))))
@@ -840,15 +826,11 @@ isReg(const char *what)
   return FALSE;
 }
 
-/* The two bytes of an index register, which only exist as part of the pair */
+/* The index registers have no byte halves. */
 static bool
-isUReg(const char *what)
+isIndexReg(const char *what)
 {
-  if(strcmp(what, "iyl") == 0 || strcmp(what, "iyh") == 0)
-    return TRUE;
-  if(strcmp(what, "ixl") == 0 || strcmp(what, "ixh") == 0)
-    return TRUE;
-  return FALSE;
+  return !strcmp(what, "ix") || !strcmp(what, "iy");
 }
 
 static bool
@@ -880,15 +862,7 @@ s1c88notUsed (const char *what, lineNode *endPl, lineNode *head)
     return s1c88notUsed("zf", endPl, head) && s1c88notUsed("cf", endPl, head) &&
            s1c88notUsed("nf", endPl, head) && s1c88notUsed("vf", endPl, head);
 
-  if(strcmp(what, "iy") == 0)
-    {
-      return(s1c88notUsed("iyl", endPl, head) && s1c88notUsed("iyh", endPl, head));
-    }
-
-  if(strcmp(what, "ix") == 0)
-    return(s1c88notUsed("ixl", endPl, head) && s1c88notUsed("ixh", endPl, head));
-
-  if(isRegPair(what))
+  if(isRegPair(what) && !isIndexReg(what))
     {
       char low[2], high[2];
       low[0] = what[1];
@@ -899,7 +873,7 @@ s1c88notUsed (const char *what, lineNode *endPl, lineNode *head)
     }
 
   // enable sp and flags
-  if(!isReg(what) && !isUReg(what) &&
+  if(!isReg(what) && !isIndexReg(what) &&
      strcmp(what, "sp") && strcmp(what+1, "f"))
     return FALSE;
 
@@ -997,9 +971,9 @@ registerBaseName (const char *op)
 {
   if (!strcmp (op, "h") || !strcmp (op, "l") || !strcmp (op, "(hl)"))
     return "hl";
-  if (!strcmp (op, "iyh") || !strcmp (op, "iyl") || strstr (op, "iy"))
+  if (strstr (op, "iy"))
     return "iy";
-  if (!strcmp (op, "ixh") || !strcmp (op, "ixl") || strstr (op, "ix"))
+  if (strstr (op, "ix"))
     return "ix";
   return op;
 }
@@ -1024,11 +998,6 @@ bool s1c88canJoinRegs (const char **regs, char dst[20])
     {
       memcpy (&dst[0], regs[0], l1);
       memcpy (&dst[l1], regs[1], l2 + 1); //copy including \0
-    }
-  if (!strcmp (dst, "ixhixl") || !strcmp (dst, "iyhiyl"))
-    {
-      
-      dst[2] = '\0';
     }
   return isRegPair (dst);
 }

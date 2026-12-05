@@ -36,8 +36,8 @@ enum
   B_IDX,
   L_IDX,
   H_IDX,
-  IYL_IDX,
-  IYH_IDX,
+  IY_BYTE0_IDX,
+  IY_BYTE1_IDX,
   CND_IDX,
 
   // These pairs are for internal use in code generation only.

@@ -82,14 +82,15 @@ static struct
 
 reg_info s1c88_regs[] = {
   /* The array position must equal the *_IDX ordinal.  Only a, b, l and h
-     are allocated; iyl and iyh name the bytes of iy inside asmops. */
+     are allocated; the two bytes of iy only mark where an asmop keeps a
+     value that is in iy. */
   {REG_GPR, A_IDX, "a", 1},
   {REG_GPR, B_IDX, "b", 1},
   {REG_GPR, L_IDX, "l", 1},
   {REG_GPR, H_IDX, "h", 1},
-  {REG_GPR, IYL_IDX, "iyl", 1},
-  {REG_GPR, IYH_IDX, "iyh", 1},
-  {REG_CND, CND_IDX, "c", 1}
+  {REG_GPR, IY_BYTE0_IDX, "iy", 1},
+  {REG_GPR, IY_BYTE1_IDX, "iy", 1},
+  {REG_CND, CND_IDX, "cnd", 1}
 };
 
 reg_info *regsS1C88;

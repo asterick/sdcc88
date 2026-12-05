@@ -1058,7 +1058,6 @@ static float instruction_cost(const assignment &a, unsigned short int i, const G
       
     // Exact cost:
     case '!':
-    case '~':
     case UNARYMINUS:
     case '+':
     case '-':
@@ -1076,8 +1075,6 @@ static float instruction_cost(const assignment &a, unsigned short int i, const G
     case '>':
     case '<':
     case EQ_OP:
-    case AND_OP:
-    case OR_OP:
     case GETABIT:
     case GETBYTE:
     case GETWORD:
