@@ -247,10 +247,10 @@ static struct asmop *const ASMOP_ZERO = &asmop_zero;
 static struct asmop *const ASMOP_ONE = &asmop_one;
 static struct asmop *const ASMOP_MONE = &asmop_mone;
 
-/* Indexed by register ordinal (asmopregs[idx]); order matches ralloc.h. */
-static asmop *asmopregs[] = { &asmop_a, &asmop_b, &asmop_l, &asmop_h,
-  0, 0, 0, /* the dropped C/D/E ordinals — never allocated, no asmop */
-  &asmop_iyl, &asmop_iyh };
+/* Indexed by register ordinal (asmopregs[idx]); order matches ralloc.h:
+   A_IDX, B_IDX, L_IDX, H_IDX, IYL_IDX, IYH_IDX.  (It used to keep the z80's
+   C/D/E holes at 4..6 with IYL/IYH at 7..8, so asmopregs[IYL_IDX] was NULL.) */
+static asmop *asmopregs[] = { &asmop_a, &asmop_b, &asmop_l, &asmop_h, &asmop_iyl, &asmop_iyh };
 
 // Init aop as a an asmop for data in registers, as given by the -1-terminated array regidx.
 static void
@@ -4950,14 +4950,11 @@ restoreRegs (bool iy, bool bc, bool hl, const operand *result, const iCode *cons
         poppairwithsavedreg (PAIR_HL, H_IDX, B_IDX);
       else if (h_live)
         poppairwithsavedreg (PAIR_HL, H_IDX, -1);
+      /* (The z80 "only restore H" trick — `pop af ; ld h, a` — is NOT valid
+         here: _pop (PAIR_AF) is `pop sc ; pop a`, so the saved L byte would be
+         loaded into SC, i.e. into Z/C/V/N AND the I1:I0 interrupt mask.
+         poppairwithsavedreg does the same job through A without touching SC.) */
       else if (l_live && !a_live)
-        {
-          /* Only restore H */
-          _pop (PAIR_AF);
-          emit2 ("ld h, a");
-          cost2 (1, 4);
-        }
-      else if (l_live&& !a_live )
         poppairwithsavedreg (PAIR_HL, L_IDX, A_IDX);
       else if (l_live && !bc && !b_live )
         poppairwithsavedreg (PAIR_HL, L_IDX, B_IDX);
@@ -5548,8 +5545,17 @@ static void genSend (const iCode *ic)
   bool hl_dead = isPairDead (PAIR_HL, ic);
   bool iy_dead = true;
 
-  for (iCode *walk2 = ic->prev; walk2 && walk2->op == SEND; walk2 = walk2->prev)
+  /* Registers loaded by the EARLIER sends of this call hold live argument
+     values until the call.  The sends are interleaved with the IPUSHes of the
+     stacked arguments, so the scan must step over those (genIpush's symmetric
+     scan does) — stopping at the first push left IY "dead", and the long
+     argument's move then used IY as its addressing scratch (`ld iy, #_g7 ;
+     ld b, 1 (iy)`), wiping the int argument already sent in IY:
+     f (long, char, int) dropped its third argument (2026-10). */
+  for (iCode *walk2 = ic->prev; walk2 && (walk2->op == SEND || walk2->op == IPUSH); walk2 = walk2->prev)
     {
+      if (walk2->op != SEND)
+        continue;
       asmop *warg = aopArg (ftype, walk2->argreg);
       wassert (warg);
       a_dead &= (warg->regs[A_IDX] < 0);
@@ -14233,9 +14239,19 @@ genPointerSet (iCode *ic)
   if (!bit_field && isLitWord (result->aop) && size == 4 && offset == 0 &&
     (getPartPairId (right->aop, 0) != PAIR_INVALID && getPartPairId (right->aop, 2) != PAIR_INVALID || isLitWord (right->aop)))
     {
+      /* Same as the size-2 path above: HL is the only scratch pair for the
+         staged literal, so a live HL must be saved around both halves.  This
+         path lacked the save — `*(long *)0x1200 = C; return x + 1;` with x in
+         HL returned garbage (2026-10). */
+      bool save_hl = false;
       if (isLitWord (right->aop))
         {
           pairId = PAIR_HL;
+          if (!isPairDead (PAIR_HL, ic))
+            {
+              _push (PAIR_HL);
+              save_hl = true;
+            }
           fetchPairLong (pairId, right->aop, ic, 0);
         }
       else
@@ -14254,6 +14270,8 @@ genPointerSet (iCode *ic)
         pairId = getPartPairId (right->aop, 2);
       emit2 ("ld (%s+%d), %s", aopGetLitWordLong (result->aop, offset, FALSE),2,  _pairs[pairId].name); // Handling of literal addresses is somewhat broken, use explicit offset as workaround.
       regalloc_dry_run_cost += (pairId == PAIR_HL) ? 3 : 4;
+      if (save_hl)
+        _pop (PAIR_HL);
       goto release;
     }
 
