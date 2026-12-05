@@ -16,7 +16,8 @@ SDCC, drops in our port, registers it, and builds the whole SDK.
 > IY index args, `__far` 3-byte banked pointers, native `DIV`/`MLT`, the MAXIMUM-mode 3-byte CB:PC call
 > model). A full quality review (2026-10) found a set of codegen, peephole and toolchain defects the test
 > gates had missed; they are being fixed in priority order, one PR each (see the git history). The bundled libc covers
-> `string.h`, `stdlib.h`, `ctype.h`, and `printf`/`sprintf` (`<stdio.h>`). The numbered backlog is complete;
+> `string.h` (incl. `memcpy`/`memset`/`memmove` as real library calls), `stdlib.h`, `ctype.h`, and
+> `printf`/`sprintf` (`<stdio.h>`; no `%lld`/`%f`). The numbered backlog is complete;
 > the port is in maintenance.
 
 The port started as a clone of SDCC's **z80** backend (the z80 register model fits the S1C88 far better than
