@@ -39,7 +39,7 @@ EOF
 
 "$SDAS" -o "$tmp/br.rel" "$tmp/br.asm" || { echo "FAIL: assemble"; exit 1; }
 
-# Same-area relative branches are resolved at LINK time (#14c: they carry an
+# Same-area relative branches are resolved at LINK time (they carry an
 # R_PCR relocation so the linker can re-adjust them under cross-module relaxation
 # — the assembler listing would show only the un-resolved addend).  So LINK at a
 # fixed org and read the FINAL code bytes; the convention is locked on the bytes

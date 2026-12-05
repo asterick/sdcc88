@@ -1,23 +1,16 @@
 #!/usr/bin/env bash
 #
-# relax-areas-smoke.sh — lock WHAT the linker's cross-module relaxation (#14c) is
-# allowed to move, and that the vector-slot NOP reorder (#14d) never fires on a
-# slot that straddles a T record.
+# relax-areas-smoke.sh — what the linker may move when it relaxes a banked
+# branch, and when it may reorder a vector slot.
 #
-# Relaxation drops the 3 `ld nb` bytes of a same-bank cross-module bcall/bjump
-# and reflows the code stream behind it.  "Behind it" means the rest of that
-# area plus the relocatable areas the linker laid out sequentially after it —
-# NEVER an area the user pinned with `-b AREA=addr`, an area on the far side of
-# a layout gap, or another bank.  Before the 2026-10 fix the delta was purely
-# address-based (every byte above a drop in the same 64 KB block), so a `__far`
-# table at `-b _FAR=0x18800` behind two droppable bcalls in `_CODE_1=0x18000`
-# moved to 0x187FA and romgen placed it at the wrong physical address.
+# Removing the `ld nb` of a banked branch moves the code laid out behind it:
+# the rest of its area and the relocatable areas placed directly after it.
+# An area based with `-b AREA=addr`, an area behind a gap in the layout and
+# another bank stay where they are.
 #
-# The reorder moves an ABS vector slot's branch to its head when the `ld nb`
-# would be NOP'd.  Its two relocations cooperate across a static flag; when the
-# slot's tail (branch op + disp16) sits in the NEXT T record the flag leaked
-# into that record and the rewrite landed on the record's address bytes.  Such
-# a slot must now link byte-identically to the legacy (SDLD_NO_VECREORDER) form.
+# A banked branch in an absolute area is reordered (branch first, NOPs behind)
+# only when its six bytes arrive in one T record of the object file; otherwise
+# the `ld nb` in front of the branch is replaced by NOPs in place.
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SDAS="${REPO}/build/sdcc-4.5.0/bin/sdas88"
@@ -38,10 +31,10 @@ areabase() { gawk -v a="$2" '$1 == a { print toupper($2); exit }' "$1"; }
 # ---------------------------------------------------------------------------
 # 1. Two modules in bank 1 with two droppable same-bank bcalls, then a __far
 #    table in an explicitly based area higher in the same bank, and a second
-#    relocatable area placed SEQUENTIALLY (no -b) right behind the code.
-#      - _FAR (pinned) must stay at 0x18800
-#      - _TAIL (sequential) must move down by the 6 reclaimed bytes
-#      - the code's `ld hl,#_ftbl` must load 0x8800 (what the far read uses)
+#    relocatable area placed sequentially (no -b) right behind the code.
+#      - _FAR (based) must stay at 0x18800
+#      - _TAIL (sequential) must move down by the 6 removed bytes
+#      - the code's `ld hl,#_ftbl` must load 0x8800
 # ---------------------------------------------------------------------------
 cat > "$tmp/m1.asm" <<'EOF'
 	.module m1
@@ -71,21 +64,17 @@ b1_other::
 EOF
 "$SDAS" -o "$tmp/m1.rel" "$tmp/m1.asm" && "$SDAS" -o "$tmp/m2.rel" "$tmp/m2.asm" || { echo "FAIL: assemble"; exit 1; }
 "$SDLD" -nwxi -m -b _CODE=0x21D0 -b _CODE_1=0x18000 -b _FAR=0x18800 "$tmp/r.ihx" "$tmp/m1.rel" "$tmp/m2.rel" >/dev/null 2>&1 \
-	|| { echo "FAIL: link (relax)"; exit 1; }
-( SDLD_NO_RELAX=1; export SDLD_NO_RELAX
-  "$SDLD" -nwxi -m -b _CODE=0x21D0 -b _CODE_1=0x18000 -b _FAR=0x18800 "$tmp/n.ihx" "$tmp/m1.rel" "$tmp/m2.rel" >/dev/null 2>&1 ) \
-	|| { echo "FAIL: link (no relax)"; exit 1; }
+	|| { echo "FAIL: link"; exit 1; }
 
-far_r="$(symaddr "$tmp/r.map" _ftbl)"; far_n="$(symaddr "$tmp/n.map" _ftbl)"
-[ "$far_r" = "018800" ] && ok "pinned _FAR symbol stays at 0x18800 under relaxation" \
-	|| bad "pinned _FAR symbol moved: relax=$far_r legacy=$far_n"
-tail_r="$(symaddr "$tmp/r.map" tail_sym)"; tail_n="$(symaddr "$tmp/n.map" tail_sym)"
-# the two drops reclaim 6 bytes; _TAIL follows _CODE_1 sequentially
-if [ -n "$tail_r" ] && [ -n "$tail_n" ] && [ $((0x$tail_n - 0x$tail_r)) -eq 6 ]; then
-	ok "sequential _TAIL moves down by the 6 reclaimed bytes ($tail_n -> $tail_r)"
-else
-	bad "sequential _TAIL did not reflow by 6: relax=$tail_r legacy=$tail_n"
-fi
+far="$(symaddr "$tmp/r.map" _ftbl)"
+[ "$far" = "018800" ] && ok "based _FAR symbol stays at 0x18800" \
+	|| bad "based _FAR symbol moved to $far"
+# _CODE_1 is 21 bytes as assembled; both `ld nb` are removed, so _TAIL follows at 0x1800F
+tail="$(symaddr "$tmp/r.map" tail_sym)"
+[ "$tail" = "01800F" ] && ok "sequential _TAIL follows the relaxed code at 0x1800F" \
+	|| bad "sequential _TAIL is at $tail, expected 01800F"
+grep -qi '^:01800F0011' "$tmp/r.ihx" && ok "_TAIL byte emitted at 0x800F (bank 1)" \
+	|| bad "_TAIL byte not at 0x800F: $(grep -i '^:01' "$tmp/r.ihx")"
 # the far table's bytes must be AT the pinned address in the image
 if grep -qi '^:04880000A55A1122' "$tmp/r.ihx"; then
 	ok "far table bytes emitted at 0x8800 (bank 1)"
@@ -117,40 +106,36 @@ printf '\t.area _CODE\no::\n\tret\n' > "$tmp/c2b.asm"
 "$SDAS" -o "$tmp/c2a.rel" "$tmp/c2a.asm" && "$SDAS" -o "$tmp/c2b.rel" "$tmp/c2b.asm" || { echo "FAIL: assemble"; exit 1; }
 "$SDLD" -nwxi -m -b _CODE=0x21D0 -b _CODE2=0x2300 "$tmp/c2.ihx" "$tmp/c2a.rel" "$tmp/c2b.rel" >/dev/null 2>&1 || { echo "FAIL: link"; exit 1; }
 g_addr="$(symaddr "$tmp/c2.map" g)"
-[ "$g_addr" = "002300" ] && ok "explicit -b _CODE2=0x2300 honoured under relaxation" \
+[ "$g_addr" = "002300" ] && ok "explicit -b _CODE2=0x2300 honoured" \
 	|| bad "explicit -b _CODE2 base moved to $g_addr"
 
 # ---------------------------------------------------------------------------
-# 3. Vector slots at every offset around the T-record boundary: a slot whose
-#    6 bytes are NOT all in one record must link byte-identically to the legacy
-#    (no-reorder) layout; a slot wholly inside a record is reordered.
+# 3. Vector slots at every offset around the T-record boundary. Each slot must
+#    branch to t1 in one of the two shapes, and both shapes must occur.
 # ---------------------------------------------------------------------------
-reordered=0; fallback=0
+reordered=0; inplace=0
 for n in 5 6 7 8 9 10 11 12 13; do
 	printf '\t.globl t1\n\t.area _VEC (ABS)\n\t.org 0x2102\n\t.rept %d\n\tnop\n\t.endm\n\tbjump t1\n\tnop\n\tnop\n\t.area _CODE\nt1:: ret\n' "$n" > "$tmp/v$n.asm"
 	"$SDAS" -o "$tmp/v$n.rel" "$tmp/v$n.asm" || { bad "assemble v$n"; continue; }
 	"$SDLD" -nwxi -b _CODE=0x2200 "$tmp/v$n.ihx" "$tmp/v$n.rel" >/dev/null 2>&1 || { bad "link v$n"; continue; }
-	( SDLD_NO_VECREORDER=1; export SDLD_NO_VECREORDER
-	  "$SDLD" -nwxi -b _CODE=0x2200 "$tmp/v${n}n.ihx" "$tmp/v$n.rel" >/dev/null 2>&1 ) || { bad "link v${n} legacy"; continue; }
-	# every record must be a sane data record: the slot's jrl must target t1 (0x2200)
-	# in BOTH layouts — decode the bytes at the slot and check the displacement.
-	bytes="$(gawk '/^:/ { ll=strtonum("0x" substr($0,2,2)); if (substr($0,8,2)=="00" && strtonum("0x" substr($0,4,4))==0x2102) print toupper(substr($0,10,ll*2)) }' "$tmp/v$n.ihx")"
+	# the image bytes from 0x2102 on, across however many records carry them
+	bytes="$(gawk '/^:/ { ll=strtonum("0x" substr($0,2,2)); a=strtonum("0x" substr($0,4,4));
+	                     if (substr($0,8,2)=="00" && a>=0x2102 && a<0x2200) printf "%s", toupper(substr($0,10,ll*2)) }' "$tmp/v$n.ihx")"
 	slot="${bytes:$((n*2)):12}"
-	if [ "${slot:0:2}" = "F3" ]; then          # reordered: F3 lo hi FF FF FF, jrl op at 0x2102+n
-		lo="${slot:2:2}"; hi="${slot:4:2}"; op=$((0x2102 + n))
-	elif [ "${slot:6:2}" = "F3" ]; then        # legacy: FF FF FF F3 lo hi, jrl op at 0x2102+n+3
-		lo="${slot:8:2}"; hi="${slot:10:2}"; op=$((0x2102 + n + 3))
+	if [ "${slot:0:2}" = "F3" ] && [ "${slot:6:6}" = "FFFFFF" ]; then    # jrl disp16 ; nop nop nop
+		lo="${slot:2:2}"; hi="${slot:4:2}"; op=$((0x2102 + n)); reordered=$((reordered+1))
+	elif [ "${slot:0:6}" = "FFFFFF" ] && [ "${slot:6:2}" = "F3" ]; then  # nop nop nop ; jrl disp16
+		lo="${slot:8:2}"; hi="${slot:10:2}"; op=$((0x2102 + n + 3)); inplace=$((inplace+1))
 	else
-		bad "slot v$n unrecognised: $slot (record: $bytes)"; continue
+		bad "slot v$n unrecognised: $slot (image: $bytes)"; continue
 	fi
 	disp=$((0x$hi * 256 + 0x$lo)); [ $disp -ge 32768 ] && disp=$((disp - 65536))
-	tgt=$((op + 1 + 1 + disp))                 # jrl: PC <- (disp addr) + 1 + disp16; disp addr = op+1
+	tgt=$((op + 2 + disp))                     # jrl: target = address of disp16 + 1 + disp16
 	[ $tgt -eq $((0x2200)) ] || bad "slot v$n branch resolves to $(printf 0x%04X $tgt), expected 0x2200 ($slot)"
-	if cmp -s "$tmp/v$n.ihx" "$tmp/v${n}n.ihx"; then fallback=$((fallback+1)); else reordered=$((reordered+1)); fi
 done
-[ "$reordered" -gt 0 ] && [ "$fallback" -gt 0 ] \
-	&& ok "vector slots: $reordered reordered (whole slot in one record), $fallback legacy fallbacks (straddling), all branch to t1" \
-	|| bad "vector slots: reordered=$reordered fallback=$fallback — expected both kinds across the record boundary"
+[ "$reordered" -gt 0 ] && [ "$inplace" -gt 0 ] \
+	&& ok "vector slots: $reordered reordered, $inplace with NOPs in place, all branch to t1" \
+	|| bad "vector slots: reordered=$reordered in-place=$inplace — expected both kinds across the record boundary"
 
 [ "$fail" -eq 0 ] && echo "== relax-areas smoke GREEN ==" || echo "== relax-areas smoke FAILED =="
 exit "$fail"

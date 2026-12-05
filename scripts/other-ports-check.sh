@@ -28,6 +28,8 @@ make -C "${SDCC}/sdas/linksrc" all >/dev/null 2>&1
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 SRCS="$(ls "${PRISTINE}"/device/lib/*.c "${REPO}"/scripts/corpus/*.c)"
 strip_ver() { grep -v '^; Version \|^; File Created' "$1"; }
+# identical files, or neither tool produced one
+same() { if [ -e "$1" ] || [ -e "$2" ]; then cmp -s "$1" "$2"; fi; }
 
 fail=0; total=0
 for port in $PORTS; do
@@ -53,13 +55,15 @@ for port in $PORTS; do
         [ "$(echo "$t" | cut -d: -f1)" = "$port" ] || continue
         as="sd$(echo "$t" | cut -d: -f2)"; ld="$(echo "$t" | cut -d: -f3)"
         cp "$tmp/a.asm" "$tmp/m.asm"
+        rm -f "$tmp"/m.rel "$tmp"/p?.rel
         ( cd "$tmp" && "${PRISTINE}/bin/$as" -plosgff m.asm >/dev/null 2>&1; mv m.rel pa.rel 2>/dev/null
           "${SDCC}/bin/$as" -plosgff m.asm >/dev/null 2>&1; mv m.rel pb.rel 2>/dev/null )
-        if ! cmp -s "$tmp/pa.rel" "$tmp/pb.rel"; then bad=$((bad+1)); echo "   DIFF $port $b (assembler)"; continue; fi
+        if ! same "$tmp/pa.rel" "$tmp/pb.rel"; then bad=$((bad+1)); echo "   DIFF $port $b (assembler)"; continue; fi
         ( cd "$tmp" && cp pa.rel m.rel
           "${PRISTINE}/bin/$ld" -n -i -m la m.rel >/dev/null 2>&1
           "${SDCC}/bin/$ld"     -n -i -m lb m.rel >/dev/null 2>&1 )
-        if ! cmp -s "$tmp/la.ihx" "$tmp/lb.ihx" || ! cmp -s <(grep -v '^ASxxxx\|^sdld' "$tmp/la.map" 2>/dev/null) <(grep -v '^ASxxxx\|^sdld' "$tmp/lb.map" 2>/dev/null); then
+        [ -e "$tmp/pa.rel" ] || continue
+        if ! same "$tmp/la.ihx" "$tmp/lb.ihx" || ! same "$tmp/la.map" "$tmp/lb.map"; then
           bad=$((bad+1)); echo "   DIFF $port $b (linker)"
         fi
         rm -f "$tmp"/la.* "$tmp"/lb.* "$tmp"/p?.rel

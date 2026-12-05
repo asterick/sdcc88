@@ -179,23 +179,41 @@ diff -urN a/sdas/asxxsrc/asout.c b/sdas/asxxsrc/asout.c
                                          outchk(2, 4);
                                          out_txb(2, esp->e_addr);
                                          if (esp->e_flag) {
-@@ -683,6 +683,52 @@
+@@ -683,6 +683,69 @@
          dot.s_addr += 2;
  }
  
 +/*)Function     VOID    outr1be(esp, r)
 + *
 + *              expr *  esp             pointer to expr structure
-+ *              int     r               relocation mode (an escape mode, e.g.
-+ *                                      R_S1C88_BANK)
++ *              int     r               relocation mode
 + *
-+ * sdcc88: emit a SINGLE in-place relocation byte carrying an escape relocation
-+ * mode, bypassing the s1c88 24-bit byte-select path that outrb()/outrxb() force
-+ * (that path writes a 3-byte placeholder the linker collapses to 1, which
-+ * desyncs an immediately-following relocation).  Used for the banked-branch NB
-+ * bank byte so the slot is 6 bytes (ld nb,#bank ; <branch> disp16) — see
-+ * sdas/as88/s1c88mch.c (S_PJUMP/S_PCALL) and lkrloc3.c (R_S1C88_BANK).
++ *      The function outr1be() processes 1 byte of generated code
++ *      whose relocation mode r is an extended (escaped) mode.  The
++ *      byte occupies a single position in the T line; a constant
++ *      expression is output as bits 16-23 of its value.
++ *
++ *      local variables:
++ *              int     n               symbol/area reference number
++ *
++ *      global variables:
++ *              sym     dot             defined as sym[0]
++ *              int     oflag           -o, generate relocatable output flag
++ *              int     pass            assembler pass number
++ *              char *  txtp            pointer to data byte text
++ *
++ *      functions called:
++ *              VOID    outchk()        asout.c
++ *              VOID    out_lb()        asout.c
++ *              VOID    out_lxb()       asout.c
++ *              VOID    out_rw()        asout.c
++ *              VOID    out_txb()       asout.c
++ *              VOID    write_rmode()   asout.c
++ *
++ *      side effects:
++ *              The current assembly address is incremented by 1.
 + */
++
 +VOID
 +outr1be(struct expr *esp, int r)
 +{
@@ -203,7 +221,6 @@ diff -urN a/sdas/asxxsrc/asout.c b/sdas/asxxsrc/asout.c
 +
 +        if (pass == 2) {
 +                if (esp->e_flag == 0 && esp->e_base.e_ap == NULL) {
-+                        /* absolute target: the NB bank byte is (value >> 16) */
 +                        out_lxb(1, esp->e_addr >> 16, 0);
 +                        if (oflag) {
 +                                outchk(1, 0);
@@ -214,7 +231,7 @@ diff -urN a/sdas/asxxsrc/asout.c b/sdas/asxxsrc/asout.c
 +                        out_lb(lobyte(esp->e_addr), r | R_RELOC);
 +                        if (oflag) {
 +                                outchk(1, 5);
-+                                out_txb(1, esp->e_addr);  /* placeholder; linker writes the bank */
++                                out_txb(1, esp->e_addr);
 +                                if (esp->e_flag) {
 +                                        n = esp->e_base.e_sp->s_ref;
 +                                        r |= R_SYM;
@@ -279,6 +296,15 @@ diff -urN a/sdas/asxxsrc/sdas.h b/sdas/asxxsrc/sdas.h
 diff -urN a/sdas/linksrc/Makefile.in b/sdas/linksrc/Makefile.in
 --- a/sdas/linksrc/Makefile.in
 +++ b/sdas/linksrc/Makefile.in
+@@ -46,7 +46,7 @@
+ 
+ SRC = lk_readnl.c lkaomf51.c lkar.c lkarea.c lkdata.c lkelf.c lkeval.c \
+         lkhead.c lklex.c lklib.c lklibr.c lklist.c lkmain.c lkmem.c \
+-        lknoice.c lkout.c lkrel.c lkrloc.c lkrloc3.c lksdcclib.c \
++        lknoice.c lkout.c lkrel.c lkrloc.c lkrloc3.c lks1c88.c lksdcclib.c \
+         lksym.c sdld.c lksdcdb.c lkbank.c
+ 
+ LKSOURCES = $(SRC) $(ASXXLIBSRC:%.c=$(ASXXLIB)/%.c)
 @@ -63,7 +63,7 @@
  
  # Compiling entire program or any subproject
@@ -386,143 +412,80 @@ diff -urN a/sdas/linksrc/lkarea.c b/sdas/linksrc/lkarea.c
 diff -urN a/sdas/linksrc/lklibr.c b/sdas/linksrc/lklibr.c
 --- a/sdas/linksrc/lklibr.c
 +++ b/sdas/linksrc/lklibr.c
-@@ -851,6 +851,14 @@
+@@ -38,6 +38,7 @@
+ #include "aslink.h"
+ #include "lkrel.h"
+ #include "lklibr.h"
++#include "lks1c88.h"
+ 
+ /*)Module   lklibr.c
+  *
+@@ -851,6 +852,8 @@
    }
  
  #ifdef INDEXLIB
 -  freelibraryindex ();
-+  /* sdcc88 #14c: the relaxation measure sweep calls library() once before the
-+   * real emit pass calls it again; keep the symbol-cache index alive across the
-+   * measure call so the emit call can reload the same modules (free it only on
-+   * the real pass, not while measuring). */
-+  {
-+    extern int s1c88_relax_measure;
-+    if (!s1c88_relax_measure)
-+      freelibraryindex ();
-+  }
++  /* s1c88_plan() loads the library modules a first time */
++  if (!TARGET_IS_S1C88 || !s1c88_planning)
++    freelibraryindex ();
  #endif
  }
 diff -urN a/sdas/linksrc/lklist.c b/sdas/linksrc/lklist.c
 --- a/sdas/linksrc/lklist.c
 +++ b/sdas/linksrc/lklist.c
-@@ -33,6 +33,9 @@
+@@ -32,6 +32,7 @@
+  */
  
  #include "aslink.h"
++#include "lks1c88.h"
  
-+/* sdcc88 #14e: post-relaxation address for symbol-table DISPLAY (lkrloc3.c). */
-+extern a_uint s1c88RelaxedAddr(a_uint);
-+
  /*)Module       lklist.c
   *
-  *      The module lklist.c contains the functions which
-@@ -189,7 +192,7 @@
+@@ -189,7 +190,7 @@
                                  "     ----        ------- ----- ------------\n");
                  }
  
 -                ai = xp->a_addr & a_mask;
-+                ai = s1c88RelaxedAddr(xp->a_addr) & a_mask;     /* #14e: post-relax base */
++                ai = (TARGET_IS_S1C88 ? s1c88_addr(xp->a_addr) : xp->a_addr) & a_mask;
                  aj = xp->a_size & a_mask;
  
                  /*
-@@ -532,7 +535,7 @@
+@@ -532,7 +533,10 @@
                  }
  
                  sp = p[i];
 -                aj = (sp->s_addr + sp->s_axp->a_addr) & a_mask;
-+                aj = s1c88RelaxedAddr(sp->s_addr + sp->s_axp->a_addr) & a_mask;  /* #14e */
++                aj = sp->s_addr + sp->s_axp->a_addr;
++                if (TARGET_IS_S1C88)
++                        aj = s1c88_addr(aj);
++                aj &= a_mask;
  #ifdef  LONGINT
                  switch(a_bytes) {
                  default:
 diff -urN a/sdas/linksrc/lkmain.c b/sdas/linksrc/lkmain.c
 --- a/sdas/linksrc/lkmain.c
 +++ b/sdas/linksrc/lkmain.c
-@@ -24,6 +24,13 @@
+@@ -23,6 +23,7 @@
+  */
  
  #include "aslink.h"
++#include "lks1c88.h"
  
-+/* sdcc88 #14c relaxation hooks (defined in lkrloc3.c) */
-+extern int s1c88RelaxAnyOn(void);
-+extern void s1c88RelaxSortPlan(void);
-+extern int s1c88_relax_measure;
-+extern int rlxMeasureIdx;
-+extern int rlxEmitIdx;
-+
  /*)Module       lkmain.c
   *
-  *      The module lkmain.c contains the functions which
-@@ -315,6 +322,7 @@
-                 filep = linkp->f_flp;
-                 hp = NULL;
-                 radix = 10;
-+                rlxEmitIdx = 0;         /* #14c: restart slot index for this pass */
- 
-                 /* sdld specific */
-                 if (TARGET_IS_8051)
-@@ -375,6 +383,45 @@
+@@ -374,6 +375,11 @@
+                          */
                          NoICEfopen();
  #endif
++                        /* sdld specific */
++                        if (TARGET_IS_S1C88)
++                                s1c88_plan();
++                        /* end sdld specific */
++
                          /*
-+                         * sdcc88 #14c: relaxation MEASURE sweep + shift.
-+                         *
-+                         * Re-walk the rel files + libraries with relocation
-+                         * enabled but BEFORE lkfopen() — output files aren't
-+                         * open yet (a_ofp == NULL), so lkout()/relt3 emit
-+                         * nothing — collecting the conservative shrink plan
-+                         * (one rlxIsDrop[] entry per banked slot) in the exact
-+                         * order the emit pass below will replay.  library()'s
-+                         * freelibraryindex() is guarded off while measuring so
-+                         * the real emit pass can reload the same modules.  Then
-+                         * (only under SDLD_RELAX_EMIT) shift the address model by
-+                         * the plan, so map()/summary and the emit pass below all
-+                         * see the final relaxed layout.
-+                         */
-+                        if (s1c88RelaxAnyOn()) {
-+                                struct lfile *save_cfp = cfp, *save_filep = filep;
-+                                FILE *save_sfp = sfp;
-+                                struct head *save_hp = hp;
-+                                int save_pass = pass, save_radix = radix, save_uflag = uflag;
-+
-+                                s1c88_relax_measure = 1;
-+                                rlxMeasureIdx = 0;
-+                                pass = 1;       /* so link_main() runs reloc() */
-+                                uflag = 0;      /* no .lst/.rst during the sweep */
-+                                cfp = NULL; sfp = NULL; filep = linkp->f_flp;
-+                                hp = NULL; radix = 10;
-+                                while (nxtline()) { ip = ib; link_main(); }
-+                                library();
-+                                reloc('E');
-+
-+                                s1c88_relax_measure = 0;
-+                                cfp = save_cfp; sfp = save_sfp; filep = save_filep;
-+                                hp = save_hp; pass = save_pass; radix = save_radix;
-+                                uflag = save_uflag;
-+
-+                                s1c88RelaxSortPlan();     /* sort drop list; emit does the address shift */
-+                        }
-+
-+                        /*
                           * Output Link Map.
                           */
-                         map();
-@@ -456,6 +503,17 @@
-                 CreateAOMF51();
-         }
- 
-+        /* sdcc88 #14c: print the cross-module relaxation-opportunity report
-+         * (Stage 0, SDLD_RELAX_REPORT) and the conservative shrink plan +
-+         * predicted layout (Stage (i), SDLD_RELAX). Both read-only / no-op
-+         * unless their env var is set. Defined in lkrloc3.c. */
-+        {
-+                extern VOID s1c88RelaxReport(void);
-+                extern VOID s1c88RelaxPredict(void);
-+                s1c88RelaxReport();
-+                s1c88RelaxPredict();
-+        }
-+
-         lkexit(lkerr ? ER_ERROR : ER_NONE);
-         return(0);
- }
-@@ -947,7 +1005,7 @@
+@@ -947,7 +953,7 @@
                                  switch(c) {
  
                                  case 'C':
@@ -531,7 +494,7 @@ diff -urN a/sdas/linksrc/lkmain.c b/sdas/linksrc/lkmain.c
                                                  codesav();
                                                  return(0);
                                          }
-@@ -982,7 +1040,7 @@
+@@ -982,7 +988,7 @@
                                          return(0);
  
                                  case 'I':
@@ -540,7 +503,7 @@ diff -urN a/sdas/linksrc/lkmain.c b/sdas/linksrc/lkmain.c
                                                  iramsav();
                                                  return(0);
                                          }
-@@ -1042,7 +1100,7 @@
+@@ -1042,7 +1048,7 @@
  
                                  case 'r':
                                  case 'R':
@@ -549,7 +512,7 @@ diff -urN a/sdas/linksrc/lkmain.c b/sdas/linksrc/lkmain.c
                                                  rflag = 1;
                                          else
                                                  goto err;
-@@ -1054,7 +1112,7 @@
+@@ -1054,7 +1060,7 @@
                                          break;
  
                                  case 'X':
@@ -558,7 +521,7 @@ diff -urN a/sdas/linksrc/lkmain.c b/sdas/linksrc/lkmain.c
                                                  xramsav();
                                                  return(0);
                                          }
-@@ -1887,7 +1945,7 @@
+@@ -1887,7 +1893,7 @@
  
          /* sdld specific */
          fprintf(stderr, "\n%s Linker %s\n\n", is_sdld() ? "sdld" : "ASxxxx", VERSION);
@@ -570,705 +533,59 @@ diff -urN a/sdas/linksrc/lkmain.c b/sdas/linksrc/lkmain.c
 diff -urN a/sdas/linksrc/lkrloc3.c b/sdas/linksrc/lkrloc3.c
 --- a/sdas/linksrc/lkrloc3.c
 +++ b/sdas/linksrc/lkrloc3.c
-@@ -54,6 +54,485 @@
-  *
+@@ -31,6 +31,7 @@
   */
  
-+/*
-+ * sdcc88 #14c Stage 0 — link-time relaxation-opportunity report (READ-ONLY).
-+ *
-+ * Every R_S1C88_BANK slot that reaches the linker is a cross-area/cross-module
-+ * banked branch: same-module slots are already relaxed assembler-side (#14b)
-+ * and carry NO R_S1C88_BANK reloc, so they never get here.  This pass therefore
-+ * tallies exactly the cross-module residual — how many of those slots COULD
-+ * shrink if the linker grew a reflow pass (#14c stages 1-3) — without touching
-+ * a single output byte.  Enable with env var SDLD_RELAX_REPORT=1; default off
-+ * => zero behaviour change (the corpus stays byte-identical).  See
-+ * docs/s1c88/banked-branch.md §10.
-+ */
-+static int  rlxEnabled = -1;            /* -1 = not yet probed                  */
-+static long rlxNTotal;                  /* R_S1C88_BANK slots seen              */
-+static long rlxNSameJrs;                /* same-bank, fits cars/jrs (reclaim 4) */
-+static long rlxNSameJrl;                /* same-bank, fits carl/jrl (reclaim 3) */
-+static long rlxNSameFar;                /* same-bank, out of carl range (0)     */
-+static long rlxNCross;                  /* cross-bank, ld nb stays (blocked)    */
-+static long rlxNCrossShort;             /* ...of which the branch fits cars (1) */
-+static long rlxNFixed;                  /* slots in absolute areas (vectors)    */
-+static long rlxBytes;                   /* estimated reclaimable bytes          */
-+
-+static int
-+rlxOn(void)
-+{
-+        if (rlxEnabled < 0) {
-+                char *e = getenv("SDLD_RELAX_REPORT");
-+                rlxEnabled = (e != NULL && *e != '\0' && *e != '0') ? 1 : 0;
-+        }
-+        return rlxEnabled;
-+}
-+
-+/*
-+ * Account one R_S1C88_BANK slot.  tgt = resolved target address; abank =
-+ * address of the [bank] byte in the slot `CE C4 [bank] <carl|jrl> <disp16>`.
-+ * Pure tally — classification mirrors the relax forms in banked-branch.md §10
-+ * using the canonical cars(+-127)/carl(+-32K) windows; the +-1 of the S1C88
-+ * displacement convention is immaterial to a bytes-on-the-table estimate.
-+ */
-+static VOID
-+rlxAccount(long tgt, long abank, int tbank, int cbank, int absarea)
-+{
-+        long dshort, dlong;
-+
-+        rlxNTotal++;
-+        if (absarea) {
-+                /* hardware-fixed vector slot — not reclaimable */
-+                rlxNFixed++;
-+                return;
-+        }
-+        if (tbank == 0 || tbank == cbank) {
-+                /* same bank: drop the 3-byte `ld nb`, keep a relative branch
-+                 * starting where CE was (abank-2). */
-+                dshort = tgt - abank;            /* cars: opcode@abank-2, +2 */
-+                dlong  = tgt - (abank + 1);      /* carl: opcode@abank-2, +3 */
-+                if (dshort >= -128 && dshort <= 127) {
-+                        rlxNSameJrs++;
-+                        rlxBytes += 4;           /* 6B slot -> 2B cars */
-+                } else if (dlong >= -32768 && dlong <= 32767) {
-+                        rlxNSameJrl++;
-+                        rlxBytes += 3;           /* 6B slot -> 3B carl */
-+                } else {
-+                        rlxNSameFar++;           /* unreachable as relative */
-+                }
-+        } else {
-+                /* cross bank: the bank switch is mandatory (ld nb stays); only
-+                 * the branch itself might shrink carl->cars (saves 1). */
-+                rlxNCross++;
-+                dshort = tgt - (abank + 3);      /* branch opcode@abank+1, +2 */
-+                if (dshort >= -128 && dshort <= 127) {
-+                        rlxNCrossShort++;
-+                        rlxBytes += 1;
-+                }
-+        }
-+}
-+
-+/*
-+ * Print the accumulated report once, at end-of-link (called from lkmain.c).
-+ */
-+VOID
-+s1c88RelaxReport(void)
-+{
-+        if (!rlxOn())
-+                return;
-+        fprintf(stderr, "[relax-report] cross-module banked-branch slots (R_S1C88_BANK):\n");
-+        fprintf(stderr, "[relax-report]   total seen           : %ld\n", rlxNTotal);
-+        fprintf(stderr, "[relax-report]   hardware-fixed (abs) : %ld  (vector table — NOT reclaimable)\n", rlxNFixed);
-+        fprintf(stderr, "[relax-report]   same-bank, cars range: %ld  (reclaim 4B each)\n", rlxNSameJrs);
-+        fprintf(stderr, "[relax-report]   same-bank, carl range: %ld  (reclaim 3B each)\n", rlxNSameJrl);
-+        fprintf(stderr, "[relax-report]   same-bank, unreachable: %ld (reclaim 0)\n", rlxNSameFar);
-+        fprintf(stderr, "[relax-report]   cross-bank (blocked) : %ld  (%ld branch-shrinkable, 1B each)\n",
-+                rlxNCross, rlxNCrossShort);
-+        fprintf(stderr, "[relax-report]   est. reclaimable     : %ld bytes  (#14c stages 1-3 upper bound)\n", rlxBytes);
-+}
-+
-+/*
-+ * sdcc88 #14c Stage (i) — measure + plan engine (READ-ONLY this increment).
-+ *
-+ * Builds the conservative single-pass shrink plan (which cross-module banked
-+ * slots would drop their 3-byte `ld nb`), then derives the resulting address
-+ * shift delta(addr) and the predicted post-relax area layout, with internal
-+ * self-checks on the model.  It does NOT yet mutate addresses or emit bytes —
-+ * that is the next increment, which needs the 3-pass driver in lkmain.c.
-+ * Enabling SDLD_RELAX=1 only PRINTS the plan, so output stays byte-identical
-+ * and every gate stays green.  Design: docs/s1c88/banked-branch.md §14c
-+ * "Stage (i)".
-+ */
-+#define RLX_CARL_MARGIN 256             /* keep pre/post-shrink range decision in agreement */
-+
-+static int     rlx14c = -1;             /* SDLD_RELAX enabled? (lazy)             */
-+static int     rlxEmit = -1;            /* SDLD_RELAX_EMIT enabled? (lazy)        */
-+static a_uint *rlxDrop;                 /* abank (bank-byte addr) of each planned drop */
-+static int     rlxDropN, rlxDropCap;
-+
-+/* sdcc88 vector-slot NOP reorder (banked-branch.md §10).  An ABSOLUTE-area
-+ * banked branch (the IRQ/reset vector table) can't be byte-dropped — its slots
-+ * are hardware-pinned — so a same-/common-bank target leaves the `ld nb` NOP'd
-+ * at the slot HEAD: `nop nop nop ; <branch>`.  The CPU runs those 3 NOPs on
-+ * every dispatch.  Reordering to `<branch> ; nop nop nop` lets an unconditional
-+ * branch skip them entirely (the trailing NOPs are unreachable; on a taken
-+ * conditional they fall through harmlessly).  Saves cycles, not bytes — the slot
-+ * stays 6 B.  rlxReorderPend is set by the R_S1C88_BANK handler and consumed by
-+ * the next reloc, the slot's word R_PCR, which rewrites the bytes once it has the
-+ * resolved displacement.  Gated by SDLD_VEC_REORDER (off => byte-identical). */
-+static int     rlxVecReorder = -1;      /* SDLD_VEC_REORDER enabled? (lazy)       */
-+static int     rlxReorderPend;          /* this slot's R_PCR must move branch->head */
-+
-+/*
-+ * Per-slot drop decision, indexed by R_S1C88_BANK processing order.  The order
-+ * is identical in the measure sweep and the emit pass (same rel files read the
-+ * same way), so the emit pass replays the measure pass's decisions by index.
-+ * Filled in the measure sweep; consumed in the emit pass.
-+ */
-+static char   *rlxIsDrop;               /* 1 = drop this slot's 3-byte ld nb      */
-+static int     rlxIsDropCap;
-+int            s1c88_relax_measure;     /* set by lkmain.c around the measure sweep */
-+int            rlxMeasureIdx;           /* slot counter within the measure sweep   */
-+int            rlxEmitIdx;              /* slot counter within the emit pass        */
-+
-+static int
-+rlxOn14c(void)
-+{
-+        if (rlx14c < 0) {
-+                char *e = getenv("SDLD_RELAX");
-+                rlx14c = (e != NULL && *e != '\0' && *e != '0') ? 1 : 0;
-+        }
-+        return rlx14c;
-+}
-+
-+/* Stage-(i) cross-module relaxation reflow (shift + byte-drop) — sdcc88 #14c.
-+ * DEFAULT ON: every link reclaims the in-range same-bank cross-module `ld nb`
-+ * bytes.  Opt out with SDLD_NO_RELAX=1 for the legacy full-size layout (a debug
-+ * / bisection escape hatch; the relaxed and unrelaxed builds are behaviourally
-+ * identical — relaxation only removes redundant bank switches — so the unrelaxed
-+ * path is the fallback if a slot is ever mis-relaxed, not a correctness crutch).
-+ * The historical SDLD_RELAX_EMIT=0 still forces it off too, for back-compat with
-+ * scripts written while the feature was opt-in. */
-+static int
-+rlxEmitOn(void)
-+{
-+        if (rlxEmit < 0) {
-+                char *no  = getenv("SDLD_NO_RELAX");
-+                char *emit = getenv("SDLD_RELAX_EMIT");
-+                if (no != NULL && *no != '\0' && *no != '0')
-+                        rlxEmit = 0;                    /* explicit opt-out  */
-+                else if (emit != NULL && (*emit == '0' || *emit == '\0'))
-+                        rlxEmit = 0;                    /* legacy SDLD_RELAX_EMIT=0 */
-+                else
-+                        rlxEmit = 1;                    /* default ON */
-+        }
-+        return rlxEmit;
-+}
-+
-+/* sdcc88 vector-slot NOP reorder gate.  DEFAULT ON — validated by emu-test
-+ * (08_isr, 12_nested_irq), diff-test, and branch-smoke.  Opt out with
-+ * SDLD_NO_VECREORDER=1 (or SDLD_VEC_REORDER=0) for the legacy head-NOP layout;
-+ * the two are behaviourally identical (reorder only moves dead NOPs off the
-+ * dispatch path), so the legacy layout is a bisection escape hatch, not a
-+ * correctness crutch.  See the rlxReorderPend comment and the R_S1C88_BANK /
-+ * R3_PCR handlers below. */
-+static int
-+rlxVecReorderOn(void)
-+{
-+        if (rlxVecReorder < 0) {
-+                char *no = getenv("SDLD_NO_VECREORDER");
-+                char *on = getenv("SDLD_VEC_REORDER");
-+                if (no != NULL && *no != '\0' && *no != '0')
-+                        rlxVecReorder = 0;              /* explicit opt-out */
-+                else if (on != NULL && *on == '0')
-+                        rlxVecReorder = 0;              /* SDLD_VEC_REORDER=0 */
-+                else
-+                        rlxVecReorder = 1;              /* default ON */
-+        }
-+        return rlxVecReorder;
-+}
-+
-+/* Any relaxation diagnostic/feature on ⇒ lkmain.c runs the measure sweep. */
-+int
-+s1c88RelaxAnyOn(void)
-+{
-+        return rlxOn() || rlxOn14c() || rlxEmitOn();
-+}
-+
-+/* Record rlxIsDrop[rlxMeasureIdx]=v and advance, growing the array as needed. */
-+static VOID
-+rlxMarkSlot(int v)
-+{
-+        if (rlxMeasureIdx >= rlxIsDropCap) {
-+                rlxIsDropCap = rlxIsDropCap ? rlxIsDropCap * 2 : 128;
-+                rlxIsDrop = (char *) realloc(rlxIsDrop, rlxIsDropCap);
-+                if (rlxIsDrop == NULL) { rlxIsDropCap = 0; return; }
-+        }
-+        rlxIsDrop[rlxMeasureIdx++] = (char) v;
-+}
-+
-+/*
-+ * Record a conservative stage-(i) drop candidate.  abank = address of the
-+ * [bank] byte in `CE C4 [bank] <carl|jrl> <disp16>`.  The slot drops its
-+ * 3-byte `ld nb` iff: same bank (else the bank switch is mandatory); the whole
-+ * `ld nb` lies in THIS T-record (rtp-2 >= rtofst — else it splits across an
-+ * already-emitted record); and the kept `carl` (which moves to abank-2)
-+ * comfortably reaches the target (margin so a pre-shrink in-range decision
-+ * still holds in the smaller post-shrink layout — monotone safety).
-+ */
-+static int
-+rlxPlanSlot(long tgt, long abank, int tbank, int cbank, int rtp, int rtofst)
-+{
-+        long disp;
-+
-+        if (!(tbank == 0 || tbank == cbank))
-+                return 0;
-+        if (rtp - 2 < rtofst)
-+                return 0;
-+        /* Do not drop the `ld nb` of a SIGNED-cc trampoline.  The assembler
-+         * precedes it with a FIXED `jrs <inv-scc>, +7` hop (CE E0+cc 07) sized
-+         * to skip the whole 6-byte banked branch on the not-taken path; removing
-+         * the 3-byte `ld nb` would leave that +7 overshooting the shrunk branch.
-+         * The hop is a literal, not a relocation, so the linker can't fix it.
-+         * The pattern is exact (always CE / E0..E7 / 07), so this never misses a
-+         * real trampoline; a chance byte match merely forgoes one slot's shrink. */
-+        if (rtp - 5 >= rtofst &&
-+            rtval[rtp - 5] == 0xCE && (rtval[rtp - 4] & 0xF8) == 0xE0 &&
-+            rtval[rtp - 3] == 0x07)
-+                return 0;
-+        disp = tgt - (abank - 2 + 3);           /* carl opcode @abank-2, +3 (op+disp16) */
-+        if (disp < -(32768 - RLX_CARL_MARGIN) || disp > (32767 - RLX_CARL_MARGIN))
-+                return 0;
-+        if (rlxDropN == rlxDropCap) {
-+                rlxDropCap = rlxDropCap ? rlxDropCap * 2 : 64;
-+                rlxDrop = (a_uint *) realloc(rlxDrop, rlxDropCap * sizeof(a_uint));
-+                if (rlxDrop == NULL) { rlxDropCap = rlxDropN = 0; return 0; }
-+        }
-+        rlxDrop[rlxDropN++] = (a_uint) abank;
-+        return 1;
-+}
-+
-+static int
-+rlxCmpAddr(const void *a, const void *b)
-+{
-+        a_uint x = *(const a_uint *) a, y = *(const a_uint *) b;
-+        return (x < y) ? -1 : (x > y) ? 1 : 0;
-+}
-+
-+/* lower_bound: first index i with rlxDrop[i] >= key (rlxDrop sorted ascending). */
-+static int
-+rlxLowerBound(a_uint key)
-+{
-+        int lo = 0, hi = rlxDropN;
-+        while (lo < hi) {
-+                int mid = (lo + hi) / 2;
-+                if (rlxDrop[mid] < key) lo = mid + 1; else hi = mid;
-+        }
-+        return lo;
-+}
-+
-+/*
-+ * Relocatable-area layout chains, for delta().  A drop removes 3 bytes from
-+ * the CODE STREAM, so only what the linker laid out contiguously AFTER the
-+ * drop moves: the rest of its area, and the relocatable areas the linker
-+ * placed sequentially behind it (lnkarea: a_addr = running location).  An
-+ * area with an EXPLICIT base (`-b AREA=addr`, a_bset) is pinned by the user
-+ * and starts a new chain, as does any gap in the layout or a 64 KB bank
-+ * boundary (each 32 KB bank is a fixed physical region).  Absolute areas
-+ * never shift and never participate.
-+ *
-+ * Before this was chain-aware, delta() was address-only ("every byte above a
-+ * drop in the same 64 KB block"), which dragged along explicitly based areas
-+ * placed higher in the bank: a `__far` table at `-b _FAR=0x18800` behind two
-+ * droppable bcalls in `_CODE_1=0x18000` moved to 0x187FA, so romgen placed it
-+ * (and the EP:HL far loads read it) at the wrong physical address, and a
-+ * `-b _CODE2=0x2300` landed at 0x22F7.  (2026-10 review.)
-+ */
-+struct rlxArea {
-+        a_uint base, end, chain;        /* [base, end), chain start address */
-+};
-+static struct rlxArea *rlxAreas;
-+static int             rlxAreaN;
-+
-+static int
-+rlxCmpArea(const void *a, const void *b)
-+{
-+        const struct rlxArea *x = (const struct rlxArea *) a, *y = (const struct rlxArea *) b;
-+        return (x->base < y->base) ? -1 : (x->base > y->base) ? 1 : 0;
-+}
-+
-+static void
-+rlxBuildChains(void)
-+{
-+        struct area *ap2;
-+        int n = 0, i;
-+
-+        for (ap2 = areap; ap2; ap2 = ap2->a_ap)
-+                n++;
-+        free(rlxAreas);
-+        rlxAreas = (struct rlxArea *) calloc(n ? n : 1, sizeof(struct rlxArea));
-+        rlxAreaN = 0;
-+        if (rlxAreas == NULL)
-+                return;
-+        for (ap2 = areap; ap2; ap2 = ap2->a_ap) {
-+                if ((ap2->a_flag & A3_ABS) || ap2->a_size == 0)
-+                        continue;
-+                rlxAreas[rlxAreaN].base  = ap2->a_addr;
-+                rlxAreas[rlxAreaN].end   = ap2->a_addr + ap2->a_size;
-+                rlxAreas[rlxAreaN].chain = ap2->a_bset ? 1 : 0;   /* explicit base marker, resolved below */
-+                rlxAreaN++;
-+        }
-+        if (rlxAreaN > 1)
-+                qsort(rlxAreas, rlxAreaN, sizeof(struct rlxArea), rlxCmpArea);
-+        for (i = 0; i < rlxAreaN; i++) {
-+                int explicit_base = (int) rlxAreas[i].chain;
-+                if (i == 0 || explicit_base
-+                    || rlxAreas[i].base != rlxAreas[i-1].end
-+                    || (rlxAreas[i].base & ~(a_uint) 0xFFFF) != (rlxAreas[i-1].base & ~(a_uint) 0xFFFF))
-+                        rlxAreas[i].chain = rlxAreas[i].base;
-+                else
-+                        rlxAreas[i].chain = rlxAreas[i-1].chain;
-+        }
-+}
-+
-+/* The chain start of the relocatable area holding addr, or addr itself (=>
-+ * delta 0) when addr lies in no relocatable area: RAM, the vector table,
-+ * MMIO, `.equ` constants and area lengths never move.  An address equal to an
-+ * area's end (a label after its last byte) belongs to that area. */
-+static a_uint
-+rlxChainStart(a_uint addr)
-+{
-+        int i;
-+        for (i = 0; i < rlxAreaN; i++)
-+                if (rlxAreas[i].base <= addr && addr <= rlxAreas[i].end)
-+                        return rlxAreas[i].chain;
-+        return addr;
-+}
-+
-+/*
-+ * delta(addr) = bytes removed strictly before addr within addr's layout
-+ * chain = 3 * (#drops d with chain(d) == chain(addr) and d < addr).  Each
-+ * drop removes the 3 `ld nb` bytes ending at its abank; an instruction or
-+ * symbol is never inside an `ld nb`, so the count is exact.  rlxDrop[] is
-+ * sorted ascending and the chains are built before this is used
-+ * (s1c88RelaxSortPlan).
-+ */
-+static a_uint
-+rlxDelta(a_uint addr)
-+{
-+        a_uint chain = rlxChainStart(addr);
-+        if (chain >= addr)
-+                return 0;
-+        return (a_uint) (3 * (rlxLowerBound(addr) - rlxLowerBound(chain)));
-+}
-+
-+/* Drops inside [base, end) — the area's own shrink, independent of chains. */
-+static a_uint
-+rlxDropsIn(a_uint base, a_uint end)
-+{
-+        return (a_uint) (3 * (rlxLowerBound(end) - rlxLowerBound(base)));
-+}
-+
-+/*
-+ * sdcc88 #14e: map a pre-relax MODEL address (s_addr + a_addr, as the linker's
-+ * area/symbol tables still hold it) to the address actually emitted into the ROM
-+ * after #14c relaxation dropped its `ld nb` bytes.  The emit pass and the R3_SYM
-+ * relocation path shift targets down by rlxDelta() but never update s_addr/a_addr,
-+ * so symbol-table OUTPUTS (.map/.noi/...) would print stale, too-high addresses.
-+ * Apply this to a model address at each such DISPLAY site (never to symval(),
-+ * which the relocation math needs in model form).  When relaxation dropped nothing
-+ * (SDLD_NO_RELAX, or a non-s1c88 link) rlxDrop[] is empty and this is the identity.
-+ * Valid only after s1c88RelaxSortPlan() (lkmain.c calls it before map()).
-+ */
-+a_uint
-+s1c88RelaxedAddr(a_uint addr)
-+{
-+        return addr - rlxDelta(addr);
-+}
-+
-+/*
-+ * Print the stage-(i) plan + predicted post-relax layout, and self-check the
-+ * model.  Read-only: walks the area list applying delta() arithmetically; it
-+ * does not touch a_addr/a_size.  Called once at end-of-link from lkmain.c.
-+ */
-+VOID
-+s1c88RelaxPredict(void)
-+{
-+        struct area *ap2;
-+        a_uint origrom = 0, newrom = 0;
-+        int ok = 1;
-+
-+        if (!rlxOn14c())
-+                return;
-+        s1c88RelaxSortPlan();
-+
-+        fprintf(stderr, "[relax-plan] stage-(i) conservative drops: %d slots (%d bytes)\n",
-+                rlxDropN, 3 * rlxDropN);
-+        if (getenv("SDLD_RELAX_DEBUG")) {
-+                int di;
-+                for (ap2 = areap; ap2; ap2 = ap2->a_ap)
-+                        fprintf(stderr, "[relax-dbg] area %-10s base=0x%06lx size=%lu flag=0x%x\n",
-+                                ap2->a_id, (unsigned long) ap2->a_addr, (unsigned long) ap2->a_size, ap2->a_flag);
-+                for (di = 0; di < rlxDropN; di++)
-+                        fprintf(stderr, "[relax-dbg] drop[%d] abank=0x%06lx\n", di, (unsigned long) rlxDrop[di]);
-+        }
-+
-+        for (ap2 = areap; ap2; ap2 = ap2->a_ap) {
-+                a_uint base = ap2->a_addr, size = ap2->a_size;
-+                a_uint dn, nbase, nsize;
-+                if (size == 0)
-+                        continue;
-+                dn    = rlxDropsIn(base, base + size);            /* dropped within area */
-+                nbase = base - rlxDelta(base);
-+                nsize = size - dn;
-+                origrom += size;
-+                newrom  += nsize;
-+                if (dn > size) {                                  /* area cannot over-shrink */
-+                        ok = 0;
-+                        fprintf(stderr, "[relax-plan]  !! area %s: dropped %lu > size %lu\n",
-+                                ap2->a_id, (unsigned long) dn, (unsigned long) size);
-+                }
-+                if (dn)
-+                        fprintf(stderr, "[relax-plan]   %-8s 0x%06lx..+%lu  ->  0x%06lx..+%lu  (-%lu)\n",
-+                                ap2->a_id, (unsigned long) base, (unsigned long) size,
-+                                (unsigned long) nbase, (unsigned long) nsize, (unsigned long) dn);
-+        }
-+        /* every planned drop must land in exactly one area => total reclaimed == 3*N */
-+        if (origrom - newrom != (a_uint) (3 * rlxDropN)) {
-+                ok = 0;
-+                fprintf(stderr, "[relax-plan]  !! reclaimed %lu != 3*%d (a drop fell outside all areas)\n",
-+                        (unsigned long) (origrom - newrom), rlxDropN);
-+        }
-+        fprintf(stderr, "[relax-plan]   predicted code: %lu -> %lu bytes (%lu reclaimed)\n",
-+                (unsigned long) origrom, (unsigned long) newrom, (unsigned long) (origrom - newrom));
-+        fprintf(stderr, "[relax-plan]   model self-check: %s\n",
-+                ok ? "OK (areas don't over-shrink; reclaim balances)" : "FAILED");
-+}
-+
-+/*
-+ * sdcc88 #14c Stage (i) emit Step 2 — finalize the shrink plan.
-+ *
-+ * The reflow does NOT pre-shift the linker's address structs (doing so loses the
-+ * old addresses needed to compact per-record T-record positions, and mishandles
-+ * boundary/length symbols).  Instead every address is delta()-adjusted at the
-+ * point it is emitted in relr3 (record load address + PCR base via `pc`, and
-+ * R3_SYM / R3_AREA targets).  So this routine only sorts the drop list that
-+ * delta() binary-searches.  Called after the measure sweep, before emit.
-+ */
-+void
-+s1c88RelaxSortPlan(void)
-+{
-+        if (rlxDropN > 1)
-+                qsort(rlxDrop, rlxDropN, sizeof(a_uint), rlxCmpAddr);
-+        rlxBuildChains();
-+}
-+
-+/* True when the emit pass should delta-adjust addresses (emit on, not the
-+ * measure sweep, and there is something to drop). */
-+static int
-+rlxAdjusting(void)
-+{
-+        return rlxEmitOn() && !s1c88_relax_measure && rlxDropN > 0;
-+}
-+
- /*)Function VOID        reloc3(c)
-  *
-  *                      int c           process code
-@@ -313,6 +792,7 @@
-          */
-         rtbase = adb_xb(0, 0);
-         rtofst = a_bytes;
-+        rlxReorderPend = 0;     /* a pending reorder never spans T records */
+ #include "aslink.h"
++#include "lks1c88.h"
  
-         /*
-          * Relocate address
-@@ -324,6 +804,19 @@
+ /*)Module       lkrloc3.c
+  *
+@@ -324,6 +325,9 @@
           */
          pcb = 1;
  
-+        /* sdcc88 #14c Stage (i) emit: compact this record's load address by the
-+         * same-bank `ld nb` drops below it.  pc is the record's absolute address
-+         * (areax base + this record's offset, already stored in rtval[0..]); a
-+         * second adb_xb() with the negative delta re-reads that value, subtracts
-+         * the drop bytes, stores it back, and returns it — so the emitted load
-+         * address AND the PC-relative base (pc + offset, used by R_PCR) move
-+         * together.  Skipped for absolute areas (fixed vectors) and in measure. */
-+        if (rlxAdjusting() && ap != NULL && !(ap->a_flag & A3_ABS)) {
-+                a_uint d = rlxDelta(pc);
-+                if (d)
-+                        pc = adb_xb((a_uint) (0 - d), 0);
-+        }
++        if (TARGET_IS_S1C88)
++                pc = s1c88_record(pc);
 +
          #if 0
          printf("area %d base address: 0x%x size: 0x%x rtbase: 0x%x\n", aindex,
                  a[aindex]->a_addr, a[aindex]->a_size, rtbase);
-@@ -354,6 +847,18 @@
+@@ -354,6 +358,8 @@
                                  return;
                          }
                          reli = symval(s[rindex]);
-+                        /* #14c emit: shift the target down by the same-bank drops
-+                         * below it.  Applied to EVERY symbol — including the
-+                         * s_axp==NULL boundary symbols (s_<area>/l_<area>) that
-+                         * crt0's init/bss loops read — because delta() is exactly
-+                         * 0 for anything that must not move: RAM, the vector
-+                         * table, MMIO, and small l_<area> lengths all sit below
-+                         * the relaxed code region (0x21D0+), and delta is
-+                         * bank-local.  (Assumes relocatable code is the only
-+                         * thing in/above the drop range, which holds for the PM
-+                         * memory map.) */
-+                        if (rlxAdjusting())
-+                                reli -= rlxDelta(reli);
++                        if (TARGET_IS_S1C88)
++                                reli = s1c88_symbol(reli);
                  }
  /* sdld specific */
                  else if ((IS_R_J11(mode) || IS_R_J19(mode)) && (rindex == 0xFFFF)) {
-@@ -368,6 +873,119 @@
+@@ -368,6 +374,13 @@
                                  return;
                          }
                          reli = a[rindex]->a_addr;
-+                        /* #14c emit: an AREA reference resolves to base + addend,
-+                         * where the addend (the area-relative offset) sits in
-+                         * rtval and is added by adb below.  Shift by delta of the
-+                         * FULL target, not the area base — a target deep in the
-+                         * areax sits past intra-areax drops the base doesn't see
-+                         * (static functions relocate this way).  For a 16-bit
-+                         * word the addend is rtval[rtp..rtp+1]; byte selections
-+                         * (the page/bank byte) are bank-invariant, so delta(base)
-+                         * suffices there. */
-+                        if (rlxAdjusting()) {
-+                                a_uint addend;
-+                                if (!(mode & R3_BYTE))
-+                                        addend = rtval[rtp] | (rtval[rtp + 1] << 8);        /* 16-bit word */
-+                                else if (mode & R_BYT3)
-+                                        addend = rtval[rtp] | (rtval[rtp + 1] << 8) |
-+                                                 (rtval[rtp + 2] << 16);                    /* 24-bit byte-select */
-+                                else
-+                                        addend = 0;     /* 1-byte: full target unknowable; base delta */
-+                                reli -= rlxDelta((reli + addend) & a_mask);
-+                        }
++                        if (TARGET_IS_S1C88)
++                                reli = s1c88_area(reli, mode, rtp);
 +                }
 +
-+/* sdcc88: S1C88 banked-branch bank field (R_S1C88_BANK = 0x800).  The slot is
-+ *   CE C4 [bank] <carl|jrl> <disp16>
-+ * with [bank] a SINGLE in-place byte at rtp (sdas88 emits it via outr1be(), 6
-+ * bytes total).  Write the target's code bank into [bank] (its linker address
-+ * >> 16, code areas placed at (bank<<16)|logic) — yielding `ld nb,#bank ;
-+ * <branch>`.  When that bank is 0 (common area) or the current area's bank, NOP
-+ * the whole `ld nb` instead (CE C4 [bank] at rtp-2..rtp) so no bank switch
-+ * happens — but ONLY when CE C4 are inside THIS T line (rtp-2 >= rtofst): the
-+ * slot can split across T lines, leaving CE C4 at the end of the PREVIOUS
-+ * (already emitted) record; rtp-2 would then index this record's ADDRESS bytes,
-+ * corrupting its output address to 0xFFxxxx.  The fallback `ld nb,#tbank` is
-+ * always semantically correct (branches copy NB->CB, and RET/RETE restore
-+ * NB = CB = popped byte) — it merely keeps a redundant bank switch. */
-+                if (mode & 0x800) {
-+                        int tbank = (int) ((reli >> 16) & 0xFF);
-+                        int cbank = (int) (((pc + (rtp - rtofst)) >> 16) & 0xFF);
-+                        /* A slot in an ABSOLUTE area (A3_ABS) is hardware-fixed
-+                         * — the IRQ/reset vector table — and must NEVER be
-+                         * relaxed (the CPU jumps to fixed offsets) nor counted
-+                         * as reclaimable. */
-+                        int absarea = (ap != NULL) && (ap->a_flag & A3_ABS);
-+
-+                        /* #14c MEASURE sweep (output suppressed): collect the
-+                         * report tally + conservative drop plan, one rlxIsDrop[]
-+                         * entry per slot, then move on — no bytes are written. */
-+                        if (s1c88_relax_measure) {
-+                                int drop = 0;
-+                                if (rlxOn())
-+                                        rlxAccount((long) reli,
-+                                                   (long) (pc + (rtp - rtofst)),
-+                                                   tbank, cbank, absarea);
-+                                if ((rlxOn14c() || rlxEmitOn()) && !absarea)
-+                                        drop = rlxPlanSlot((long) reli,
-+                                                           (long) (pc + (rtp - rtofst)),
-+                                                           tbank, cbank, rtp, (int) rtofst);
-+                                rlxMarkSlot(drop);
-+                                continue;
-+                        }
-+
-+                        /* #14c EMIT pass: replay the measure decision by index.
-+                         * A planned drop removes the 3-byte `ld nb` (rtflg off so
-+                         * lkout skips them) and advances rtofst by 3 so the kept
-+                         * `carl` + its R_PCR disp16 reckon from the compacted
-+                         * position (self-healing displacement). */
-+                        if (rlxEmitOn()) {
-+                                int k = rlxEmitIdx++;
-+                                if (rlxIsDrop != NULL && k < rlxMeasureIdx && rlxIsDrop[k]) {
-+                                        rtflg[rtp-2] = 0;       /* drop CE   */
-+                                        rtflg[rtp-1] = 0;       /* drop C4   */
-+                                        rtflg[rtp]   = 0;       /* drop bank */
-+                                        rtofst += 3;
-+                                        continue;
-+                                }
-+                        }
-+
-+                        /* sdcc88 vector-slot NOP reorder: when the `ld nb` would
-+                         * be NOP'd at the slot head (same/common bank) AND the
-+                         * slot can't be byte-dropped (absolute area — #14c skips
-+                         * it), move the branch to the head and the NOPs to the
-+                         * tail instead.  The branch's disp is owned by the next
-+                         * reloc (the slot's word R_PCR); flag it here and let the
-+                         * R3_PCR handler rewrite the bytes once it has the
-+                         * resolved disp.  Skip if the slot splits across a
-+                         * T-record — head (rtp-2 < rtofst) OR tail (rtp+3 >=
-+                         * rtcnt): the R3_PCR then arrives in the NEXT record,
-+                         * where rtp is 3..4 and the rewrite would land on the
-+                         * record's address bytes while the head was already
-+                         * emitted un-NOP'd (2026-10 review) — or carries a signed-cc
-+                         * trampoline hop (CE E0+inv 07 at rtp-5..rtp-3 — its fixed
-+                         * +7 self-resolved skip must not be disturbed). */
-+                        if (rlxVecReorderOn() && absarea
-+                            && (tbank == 0 || tbank == cbank)
-+                            && rtp - 2 >= (int) rtofst
-+                            && rtp + 3 < rtcnt          /* branch op + disp16 in THIS record too */
-+                            && !(rtp - 5 >= (int) rtofst
-+                                 && rtval[rtp-5] == 0xCE
-+                                 && (rtval[rtp-4] & 0xF8) == 0xE0
-+                                 && rtval[rtp-3] == 0x07)) {
-+                                rlxReorderPend = 1;
-+                                continue;       /* R3_PCR handler does the move */
-+                        }
-+
-+                        /* Leave rtflg set on these bytes so lkout() emits them. */
-+                        if ((tbank == 0 || tbank == cbank) && rtp - 2 >= (int) rtofst) {
-+                                rtval[rtp-2] = 0xFF;    /* nop (was CE)   */
-+                                rtval[rtp-1] = 0xFF;    /* nop (was C4)   */
-+                                rtval[rtp]   = 0xFF;    /* nop (was bank) */
-+                        } else {
-+                                rtval[rtp]   = tbank;   /* ld nb,#bank */
-+                        }
++                if (TARGET_IS_S1C88 && (mode & R_S1C88_BANK)) {
++                        s1c88_bank(reli, rtp, &rtofst);
 +                        continue;
                  }
  
                  /*
-@@ -612,14 +1230,46 @@
-                 }
- 
-                 /*
--                 * R3_BYTE with R3_BYTX offset adjust
--                 */
-+                 * R3_BYTE with R3_BYTX / R_BYT3 offset adjust
-+                 *
-+                 * A byte field that occupies more than one T-line byte but emits
-+                 * a single output byte (R3_BYTX = a_bytes-wide select; R_BYT3 =
-+                 * the s1c88/mcs51 3-byte 24-bit select) must advance rtofst by the
-+                 * dropped bytes so the T-line index -> output-offset map stays
-+                 * correct for any LATER PC-relative field or #14c slot in the same
-+                 * record.  sdcc88 #14c: same-area relative branches now carry an
-+                 * R_PCR R_BYT3 byte field WITHOUT R3_BYTX (mode R_PCR|R_BYTE|
-+                 * R_BYT3), which the original R3_BYTX-only test missed — two such
-+                 * branches in one record drifted by 3 each.  The `|| R_BYT3` arm
-+                 * fires exactly once (fields that set both bits already matched),
-+                 * so default-off output is byte-identical. */
+@@ -615,11 +628,14 @@
+                  * R3_BYTE with R3_BYTX offset adjust
+                  */
                  if (mode & R3_BYTE) {
 -                        if (mode & R3_BYTX) {
-+                        if ((mode & R3_BYTX) || (mode & R_BYT3)) {
++                        if ((mode & R3_BYTX) || (TARGET_IS_S1C88 && (mode & R_BYT3))) {
                                  rtofst += (a_bytes - 1);
                          }
                  }
  
-+                /* sdcc88 vector-slot NOP reorder (continued).  This word R_PCR is
-+                 * the disp16 of a banked-branch slot whose R_S1C88_BANK handler
-+                 * chose to move the branch to the slot head.  At this point rtp is
-+                 * the disp anchor, so the slot is laid out (low addr -> high):
-+                 *   CE/op@rtp-4  C4@rtp-3  bank@rtp-2  <op>@rtp-1  <lo>@rtp  <hi>@rtp+1
-+                 * and relv holds the disp for the branch at its ORIGINAL tail
-+                 * position (rtp-1).  Move the opcode to rtp-4 (3 bytes lower) and
-+                 * the disp to rtp-3..rtp-2; the branch shifting 3 bytes earlier
-+                 * grows its displacement by exactly 3.  Fill the freed tail with
-+                 * NOPs.  rtflg is untouched (all 6 bytes still emit). */
-+                if (rlxReorderPend && (mode & R3_PCR) && !(mode & R3_BYTE)) {
-+                        a_uint nd = relv + 3;
-+                        rtval[rtp-4] = rtval[rtp-1];            /* branch opcode -> head */
-+                        rtval[rtp-3] = (int) (nd & 0xFF);       /* disp lo */
-+                        rtval[rtp-2] = (int) ((nd >> 8) & 0xFF);/* disp hi */
-+                        rtval[rtp-1] = 0xFF;                    /* nop */
-+                        rtval[rtp]   = 0xFF;                    /* nop (was disp lo) */
-+                        rtval[rtp+1] = 0xFF;                    /* nop (was disp hi) */
-+                        rlxReorderPend = 0;
-+                }
++                if (TARGET_IS_S1C88)
++                        s1c88_branch(mode, rtp, relv);
 +
                  /*
                   * Unsigned Byte Checking
@@ -1643,14 +960,12 @@ diff -urN a/src/SDCCpeeph.c b/src/SDCCpeeph.c
  
    if (TARGET_IS_STM8)
      {
-@@ -1336,6 +1348,17 @@
+@@ -1336,6 +1348,15 @@
        if (!strcmp (op, "a"))
          return "af";
      }
 +  if (TARGET_IS_S1C88)
 +    {
-+      if (!strcmp (op, "a") || !strcmp (op, "b"))
-+        return "ba";
 +      if (!strcmp (op, "h") || !strcmp (op, "l") || !strcmp (op, "(hl)"))
 +        return "hl";
 +      if (strstr (op, "iy"))
@@ -1661,7 +976,24 @@ diff -urN a/src/SDCCpeeph.c b/src/SDCCpeeph.c
  
    return op;
  }
-@@ -3623,7 +3646,7 @@
+@@ -1842,6 +1863,16 @@
+                     goto done;
+                   }
+             }
++          if (TARGET_IS_S1C88)
++            {
++              /* 'ba' overlaps 'a' and 'b' */
++              if (!strcmp (op1, "ba") && (!strcmp (op2, "a") || !strcmp (op2, "b")) ||
++                !strcmp (op2, "ba") && (!strcmp (op1, "a") || !strcmp (op1, "b")))
++                  {
++                    ret = false;
++                    goto done;
++                  }
++            }
+         }
+     }
+ 
+@@ -3623,7 +3654,7 @@
  isLabelReference (const char *line, const char **start, int *len)
  {
    const char *s, *e;
