@@ -210,10 +210,10 @@ _crc::
 	ld	a, -4 (ix)
 	xor	a, b
 	ld	-6 (ix), a
-	ld	a, -3 (ix)
-	ld	-5 (ix), a
 	pop	sc
 	pop	a
+	ld	a, -3 (ix)
+	ld	-5 (ix), a
 	ld	a, -6 (ix)
 	ld	-4 (ix), a
 	ld	a, -5 (ix)

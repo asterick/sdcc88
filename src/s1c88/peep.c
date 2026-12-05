@@ -1173,8 +1173,6 @@ s1c88notUsed (const char *what, lineNode *endPl, lineNode *head)
 
   if(strcmp(what, "iy") == 0)
     {
-      if(IY_RESERVED)
-        return FALSE;
       return(s1c88notUsed("iyl", endPl, head) && s1c88notUsed("iyh", endPl, head));
     }
 
