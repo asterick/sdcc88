@@ -529,8 +529,6 @@ static bool Ainst_ok(const assignment &a, unsigned short int i, const G_t &G, co
   if(SKIP_IC2(ic))
     return(true);
 
-  bool exstk = (s1c88_should_omit_frame_ptr || (currFunc && currFunc->stack > 127));
-
   //std::cout << "Ainst_ok at " << G[i].ic->key << ": A = (" << ia.registers[REG_A][0] << ", " << ia.registers[REG_A][1] << "), inst " << i << ", " << ic->key << "\n";
 
   // Check if the result of this instruction is placed in A.
@@ -760,10 +758,6 @@ static bool HLinst_ok(const assignment &a, unsigned short int i, const G_t &G, c
 
   
   
-
-  // __z88dk_fastcall passes parameter in hl
-  if(ic->op == PCALL && ic->prev && ic->prev->op == SEND && input_in_HL && IFFUNC_ISZ88DK_FASTCALL(operandType(IC_LEFT(ic))->next))
-    return(false);
 
   // HL overwritten by result.
   if(result_only_HL && ic->op == PCALL)
@@ -1463,18 +1457,14 @@ static bool tree_dec_ralloc(T_t &T, G_t &G, const I_t &I, SI_t &SI)
             sym->regs[i] = 0;
           sym->accuse = 0;
           sym->nRegs = I[v].size;
-          if (USE_OLDSALLOC)
-            sym->isspilt = false; // Leave it to S1C88RegFix, which can do some spillocation compaction.
-          else
-            s1c88SpillThis(sym);
+          s1c88SpillThis(sym);
         }
     }
 
   for(unsigned int i = 0; i < boost::num_vertices(G); i++)
     set_surviving_regs(winner, i, G, I);
 
-  if (!USE_OLDSALLOC)
-    set_spilt(G, I, SI);
+  set_spilt(G, I, SI);
 
   return(!assignment_optimal);
 }
@@ -1581,15 +1571,10 @@ iCode *s1c88_ralloc2_cc(ebbIndex *ebbi)
 
   S1C88RegFix (ebbs, count);
 
-  if (USE_OLDSALLOC)
-    redoStackOffsets ();
-  else
-    {
-      mergeSpiltParms(stack_conflict_graph); // try to reuse parameter locations
-      chaitin_salloc(stack_conflict_graph);  // new Chaitin-style stack allocator
-    }
+  mergeSpiltParms(stack_conflict_graph); // try to reuse parameter locations
+  chaitin_salloc(stack_conflict_graph);
 
-  if(options.dump_graphs && !USE_OLDSALLOC)
+  if(options.dump_graphs)
     dump_scon(stack_conflict_graph);
 
   return(ic);

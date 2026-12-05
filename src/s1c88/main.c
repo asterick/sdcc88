@@ -1,5 +1,5 @@
 /*-------------------------------------------------------------------------
-  main.c - Epson S1C88 port definitions (sdcc88; derived from the z80 port).
+  main.c - Epson S1C88 port definitions.
 
   Michael Hope <michaelh@juju.net.nz> 2001
   Copyright (C) 2021, Sebastian 'basxto' Riedel <sdcc@basxto.de>
@@ -30,18 +30,11 @@
 #include "SDCCargs.h"
 #include "dbuf_string.h"
 
-#define OPTION_BO               "-bo"
-#define OPTION_BA               "-ba"
 #define OPTION_CODE_SEG         "--codeseg"
 #define OPTION_CONST_SEG        "--constseg"
 #define OPTION_DATA_SEG         "--dataseg"
-#define OPTION_CALLEE_SAVES_BC  "--callee-saves-bc"
 #define OPTION_NO_STD_CRT0      "--no-std-crt0"
 #define OPTION_FRAMEPOINTER     "--fno-omit-frame-pointer"
-#define OPTION_EMIT_EXTERNS     "--emit-externs"
-#define OPTION_LEGACY_BANKING   "--legacy-banking"
-#define OPTION_SDCCCALL         "--sdcccall"
-#define OPTION_ALLOW_UNDOC_INST "--allow-undocumented-instructions"
 
 static char _s1c88_defaultRules[] = {
 #include "peeph.rul"
@@ -57,18 +50,11 @@ S1C88_OPTS s1c88_opts;
 
 
 static OPTION _s1c88_options[] = {
-  {0, OPTION_CALLEE_SAVES_BC, &s1c88_opts.calleeSavesBC, "Force a called function to always save BC"},
-  {0, OPTION_BO,              NULL, "<num> use code bank <num>"},
-  {0, OPTION_BA,              NULL, "<num> use data bank <num>"},
   {0, OPTION_CODE_SEG,        &options.code_seg, "<name> use this name for the code segment", CLAT_STRING},
   {0, OPTION_CONST_SEG,       &options.const_seg, "<name> use this name for the const segment", CLAT_STRING},
   {0, OPTION_DATA_SEG,        &options.data_seg, "<name> use this name for the data segment", CLAT_STRING},
   {0, OPTION_NO_STD_CRT0,     &options.no_std_crt0, "Do not link default crt0.rel"},
   {0, OPTION_FRAMEPOINTER,    &s1c88_opts.noOmitFramePtr, "Do not omit frame pointer"},
-  {0, OPTION_EMIT_EXTERNS,    NULL, "Emit externs list in generated asm"},
-  {0, OPTION_LEGACY_BANKING,  &s1c88_opts.legacyBanking, "Use legacy method to call banked functions"},
-  {0, OPTION_SDCCCALL,        &options.sdcccall, "Set ABI version for default calling convention", CLAT_INTEGER},
-  {0, OPTION_ALLOW_UNDOC_INST,&options.allow_undoc_inst, "Allow use of undocumented instructions"},
   {0, NULL}
 };
 
@@ -85,20 +71,12 @@ static struct
 _G;
 
 static char *_keywords[] = {
-  "sfr",
-  "nonbanked",
-  "banked",
   "at",
-  "far",                        /* __far = 3-byte (24-bit EP:offset) data pointer / far-space object */
-  "near",                       /* __near = explicit 2-byte data pointer (the default) */
+  "far",
+  "near",
   "_naked",
   "critical",
   "interrupt",
-  "z88dk_fastcall",
-  "z88dk_callee",
-  "smallc",
-  "z88dk_shortcall",
-  "z88dk_params_offset",
   NULL
 };
 
@@ -124,9 +102,7 @@ extern reg_info *regsS1C88;
 static void
 _s1c88_init (void)
 {
-  /* The S1C88 toolchain is asxxxx/sdas-only (see CLAUDE.md); there is one asm
-     dialect, so no asm-type selection. */
-  asm_addTree (&_s1c88_asxxxx_z80);
+  asm_addTree (&_s1c88_asxxxx);
 
   regsS1C88 = s1c88_regs;
   s1c88_init_asmops ();
@@ -146,21 +122,11 @@ _reset_regparm (struct sym_link *ftype)
 {
   _G.regparam.n = 0;
   _G.regparam.ftype = ftype;
-  if (IFFUNC_ISZ88DK_FASTCALL (ftype) && IFFUNC_HASVARARGS (ftype))
-    werror (E_Z88DK_FASTCALL_PARAMETERS);
 }
 
 static int
 _reg_parm (sym_link *l, bool reentrant)
 {
-  if (IFFUNC_ISZ88DK_FASTCALL (_G.regparam.ftype))
-    {
-      if (_G.regparam.n)
-        werror (E_Z88DK_FASTCALL_PARAMETERS);
-      if (getSize (l) > 4)
-        werror (E_Z88DK_FASTCALL_PARAMETER);
-    }
-
   bool is_regarg = s1c88IsRegArg (_G.regparam.ftype, ++_G.regparam.n, 0);
 
   return (is_regarg ? _G.regparam.n : 0);
@@ -168,8 +134,7 @@ _reg_parm (sym_link *l, bool reentrant)
 
 enum
 {
-  P_BANK = 1,
-  P_CODESEG,
+  P_CODESEG = 1,
   P_CONSTSEG,
 };
 
@@ -184,45 +149,6 @@ do_pragma (int id, const char *name, const char *cp)
 
   switch (id)
     {
-    case P_BANK:
-      {
-        struct dbuf_s buffer;
-
-        dbuf_init (&buffer, 128);
-
-        cp = get_pragma_token (cp, &token);
-
-        switch (token.type)
-          {
-          case TOKEN_EOL:
-            err = 1;
-            break;
-
-          case TOKEN_INT:
-            dbuf_printf (&buffer, "CODE_%d", token.val.int_val);
-            break;
-
-          default:
-            {
-              const char *str = get_pragma_string (&token);
-
-              dbuf_append_str (&buffer, (0 == strcmp ("BASE", str)) ? "HOME" : str);
-            }
-            break;
-          }
-
-        cp = get_pragma_token (cp, &token);
-        if (TOKEN_EOL != token.type)
-          {
-            err = 1;
-            break;
-          }
-
-        dbuf_c_str (&buffer);
-        options.code_seg = (char *) dbuf_detach (&buffer);
-      }
-      break;
-
     case P_CODESEG:
     case P_CONSTSEG:
       {
@@ -275,7 +201,6 @@ do_pragma (int id, const char *name, const char *cp)
 }
 
 static struct pragma_s pragma_tbl[] = {
-  {"bank", P_BANK, 0, do_pragma},
   {"codeseg", P_CODESEG, 0, do_pragma},
   {"constseg", P_CONSTSEG, 0, do_pragma},
   {NULL, 0, 0, NULL},
@@ -293,121 +218,14 @@ _process_pragma (const char *s)
 static bool
 _parseOptions (int *pargc, char **argv, int *i)
 {
-  if (argv[*i][0] == '-')
-    {
-      {
-          if (!strncmp (argv[*i], OPTION_BO, sizeof (OPTION_BO) - 1))
-            {
-              /* ROM bank */
-              int bank = getIntArg (OPTION_BO, argv, i, *pargc);
-              struct dbuf_s buffer;
-
-              dbuf_init (&buffer, 16);
-              dbuf_printf (&buffer, "CODE_%u", bank);
-              dbuf_c_str (&buffer);
-              options.code_seg = (char *) dbuf_detach (&buffer);
-              return TRUE;
-            }
-          else if (!strncmp (argv[*i], OPTION_BA, sizeof (OPTION_BA) - 1))
-            {
-              /* RAM bank */
-              int bank = getIntArg (OPTION_BA, argv, i, *pargc);
-              struct dbuf_s buffer;
-
-              dbuf_init (&buffer, 16);
-              dbuf_printf (&buffer, "DATA_%u", bank);
-              dbuf_c_str (&buffer);
-              options.data_seg = (char *) dbuf_detach (&buffer);
-              return TRUE;
-            }
-        }
-
-      if (!strncmp (argv[*i], OPTION_EMIT_EXTERNS, sizeof (OPTION_EMIT_EXTERNS) - 1))
-        {
-          port->assembler.externGlobal = 1;
-          return true;
-        }
-    }
-  return FALSE;
+  return false;
 }
 
 static void
 _setValues (void)
 {
-  const char *s;
-  struct dbuf_s dbuf;
-
-  if (options.nostdlib == FALSE)
-    {
-      const char *s;
-      char *path;
-      struct dbuf_s dbuf;
-
-      dbuf_init (&dbuf, PATH_MAX);
-
-      for (s = setFirstItem (libDirsSet); s != NULL; s = setNextItem (libDirsSet))
-        {
-          path = buildCmdLine2 ("-k\"%s" DIR_SEPARATOR_STRING "{port}\" ", s);
-          dbuf_append_str (&dbuf, path);
-          Safe_free (path);
-        }
-      path = buildCmdLine2 ("-l\"{port}.lib\"", s);
-      dbuf_append_str (&dbuf, path);
-      Safe_free (path);
-
-      setMainValue ("z80libspec", dbuf_c_str (&dbuf));
-      dbuf_destroy (&dbuf);
-
-      for (s = setFirstItem (libDirsSet); s != NULL; s = setNextItem (libDirsSet))
-        {
-          struct stat stat_buf;
-
-          path = buildCmdLine2 ("%s" DIR_SEPARATOR_STRING "{port}" DIR_SEPARATOR_STRING "crt0{objext}", s);
-          if (stat (path, &stat_buf) == 0)
-            {
-              Safe_free (path);
-              break;
-            }
-          else
-            Safe_free (path);
-        }
-
-      if (s == NULL)
-        setMainValue ("z80crt0", "\"crt0{objext}\"");
-      else
-        {
-          struct dbuf_s dbuf;
-
-          dbuf_init (&dbuf, 128);
-          dbuf_printf (&dbuf, "\"%s\"", path);
-          setMainValue ("z80crt0", dbuf_c_str (&dbuf));
-          dbuf_destroy (&dbuf);
-        }
-    }
-  else
-    {
-      setMainValue ("z80libspec", "");
-      setMainValue ("z80crt0", "");
-    }
-
-  setMainValue ("z80extralibfiles", (s = joinStrSet (libFilesSet)));
-  Safe_free ((void *) s);
-  setMainValue ("z80extralibpaths", (s = joinStrSet (libPathsSet)));
-  Safe_free ((void *) s);
-
-  setMainValue ("z80outputtypeflag", "-i");
-  setMainValue ("z80outext", ".ihx");
-
   setMainValue ("stdobjdstfilename", "{dstfilename}{objext}");
-  setMainValue ("stdlinkdstfilename", "{dstfilename}{z80outext}");
-
-  setMainValue ("z80extraobj", (s = joinStrSet (relFilesSet)));
-  Safe_free ((void *) s);
-
-  dbuf_init (&dbuf, 128);
-  dbuf_printf (&dbuf, "-b_CODE=0x%04X -b_DATA=0x%04X", options.code_loc, options.data_loc);
-  setMainValue ("z80bases", dbuf_c_str (&dbuf));
-  dbuf_destroy (&dbuf);
+  setMainValue ("stdlinkdstfilename", "{dstfilename}.ihx");
 }
 
 static void
@@ -448,49 +266,10 @@ _setDefaultOptions (void)
      conventional PM entry; the reset trampoline bjumps to __start here). _DATA is
      near RAM at 0x1000 (RAM spans 0x1000-0x1FFF). Pinned via {z80bases} -> -b. */
   options.code_loc = 0x21D0;
-  options.allow_undoc_inst = false;
-
   options.data_loc = 0x1000;
 
   options.out_fmt = 'i';        /* Default output format is ihx */
 }
-
-#if 0
-/* Mangling format:
-    _fun_policy_params
-    where:
-      policy is the function policy
-      params is the parameter format
-
-   policy format:
-    rsp
-    where:
-      r is 'r' for reentrant, 's' for static functions
-      s is 'c' for callee saves, 'r' for caller saves
-      f is 'f' for profiling on, 'x' for profiling off
-    examples:
-      rr - reentrant, caller saves
-   params format:
-    A combination of register short names and s to signify stack variables.
-    examples:
-      bds - first two args appear in BC and DE, the rest on the stack
-      s - all arguments are on the stack.
-*/
-static const char *
-_mangleSupportFunctionName (const char *original)
-{
-  struct dbuf_s dbuf;
-
-  if (strstr (original, "longlong"))
-    return (original);
-
-  dbuf_init (&dbuf, 128);
-  dbuf_printf (&dbuf, "%s_rr%s_%s", original, options.profile ? "f" : "x", options.noRegParams ? "s" : "bds"    /* MB: but the library only has hds variants ??? */
-    );
-
-  return dbuf_detach_c_str (&dbuf);
-}
-#endif
 
 static const char *
 _getRegName (const struct reg_info *reg)
@@ -522,9 +301,7 @@ _s1c88_genAssemblerStart (FILE * of)
 {
   if (!options.noOptsdccInAsm)
     {
-      tfprintf (of, "\t!optsdcc -m%s", port->target);
-      fprintf (of, " sdcccall(%d)", options.sdcccall);
-      fprintf (of, "\n");
+      tfprintf (of, "\t!optsdcc -m%s\n", port->target);
     }
 }
 
@@ -640,18 +417,6 @@ oclsExpense (struct memmap *oclass)
   return 0;
 }
 
-
-//#define LINKCMD "sdld{port} -nf {dstfilename}"
-/*
-#define LINKCMD \
-    "sdld{port} -n -c -- {z80bases} -m -j" \
-    " {z80libspec}" \
-    " {z80extralibfiles} {z80extralibpaths}" \
-    " {z80outputtypeflag} \"{linkdstfilename}\"" \
-    " {z80crt0}" \
-    " \"{dstfilename}{objext}\"" \
-    " {z80extraobj}"
-*/
 
 static const char *_s1c88LinkCmd[] = {
   "sdld88", "-nf", "$1", "$L", NULL

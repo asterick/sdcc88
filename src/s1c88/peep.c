@@ -1262,18 +1262,8 @@ s1c88canAssign (const char *op1, const char *op2, const char *exotic)
   // 8-bit regs can be assigned to each other directly.
   if(isReg(dst) && isReg(src))
     return true;
-  if(HAS_IYL_INST) // With some restrictions also for iyl, iyh, ixl, ixh.
-    {
-      if (isUReg(dst) && isReg(src) && src[0] <= 'e')
-        return true;
-      if (isUReg(src) && isReg(dst) && dst[0] <= 'e')
-        return true;    
-      if (isUReg(dst) && isUReg(src) && src[1] == dst[1])
-        return true;
-    }
-
   // Immediates van be loaded into 8-bit registers.
-  if((isReg(dst) || HAS_IYL_INST && isUReg(dst)) && src[0] == '#')
+  if(isReg(dst) && src[0] == '#')
     return true;
 
   // Same if at most one of them is (hl).
@@ -1371,16 +1361,6 @@ bool s1c88canSplitReg (const char *reg, char dst[][16], int nDst)
         {
           dst[i][0] = reg[i];
           dst[i][1] = '\0';
-        }
-    }
-  else if (HAS_IYL_INST && (!strcmp (reg, "ix") || !strcmp (reg, "iy")))
-    {
-      for (i = 0; i < nDst; ++i)
-        {
-          dst[i][0] = reg[0];
-          dst[i][1] = reg[1];
-          dst[i][2] = "hl"[i];
-          dst[i][3] = '\0';
         }
     }
   else

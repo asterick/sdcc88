@@ -139,56 +139,6 @@ freeReg (reg_info *reg)
   D (D_ALLOC, ("freeReg: freed %p\n", reg));
 }
 
-/** noOverLap - will iterate through the list looking for over lap
- */
-static int
-noOverLap (set *itmpStack, symbol *fsym)
-{
-  symbol *sym;
-
-  for (sym = setFirstItem (itmpStack); sym; sym = setNextItem (itmpStack))
-    {
-      if (bitVectBitValue (sym->clashes, fsym->key))
-        return 0;
-#if 0
-      // if sym starts before (or on) our end point
-      // and ends after (or on) our start point,
-      // it is an overlap.
-      if (sym->liveFrom <= fsym->liveTo && sym->liveTo >= fsym->liveFrom)
-        {
-          return 0;
-        }
-#endif
-    }
-  return 1;
-}
-
-/*-----------------------------------------------------------------*/
-/* isFree - will return 1 if the a free spil location is found     */
-/*-----------------------------------------------------------------*/
-DEFSETFUNC (s1c88_isFree)
-{
-  symbol *sym = item;
-  V_ARG (symbol **, sloc);
-  V_ARG (symbol *, fsym);
-
-  /* if already found */
-  if (*sloc)
-    return 0;
-
-  /* if it is free && and the itmp assigned to
-     this does not have any overlapping live ranges
-     with the one currently being assigned and
-     the size can be accommodated  */
-  if (sym->isFree && noOverLap (sym->usl.itmpStack, fsym) && getSize (sym->type) >= getSize (fsym->type))
-    {
-      *sloc = sym;
-      return 1;
-    }
-
-  return 0;
-}
-
 /*-----------------------------------------------------------------*/
 /* createStackSpil - create a location on the stack to spil        */
 /*-----------------------------------------------------------------*/
@@ -202,16 +152,6 @@ createStackSpil (symbol *sym)
 
   /* first go try and find a free one that is already
      existing on the stack */
-  if (applyToSet (_G.stackSpil, s1c88_isFree, &sloc, sym) && USE_OLDSALLOC)
-    {
-      /* found a free one : just update & return */
-      sym->usl.spillLoc = sloc;
-      sym->stackSpil = 1;
-      sloc->isFree = 0;
-      addSetHead (&sloc->usl.itmpStack, sym);
-      D (D_ALLOC, ("createStackSpil: found existing\n"));
-      return sym;
-    }
 
   /* could not then have to create one , this is the hard part
      we need to allocate this on the stack : this is really a
@@ -1063,13 +1003,6 @@ joinPushes (iCode * lic)
       for(fic = uic; fic->op == IPUSH; fic = fic->next);
       if (ic->op != CALL && fic->op != PCALL)
         continue;
-      {
-        sym_link *dtype = operandType (IC_LEFT (fic));
-        sym_link *ftype = IS_FUNCPTR (dtype) ? dtype->next : dtype;
-        if (IFFUNC_ISSMALLC (ftype)) /* SmallC calling convention pushes 8-bit values as 16 bit */
-          continue;
-      }
-
       /* Both literals? */
       if (!IS_OP_LITERAL (IC_LEFT (ic)) || !IS_OP_LITERAL (IC_LEFT (uic)))
         continue;
@@ -1176,7 +1109,7 @@ serialRegMark (eBBlock ** ebbs, int count)
                   continue;
                 }
 
-              if (sym->usl.spillLoc && !sym->usl.spillLoc->_isparm && !USE_OLDSALLOC) // I have no idea where these spill locations come from. Sometime two symbols even have the same spill location, whic tends to mess up stack allocation. Those that come from previous iterations in this loop would be okay, but those from outside are a problem.
+              if (sym->usl.spillLoc && !sym->usl.spillLoc->_isparm) // I have no idea where these spill locations come from. Sometime two symbols even have the same spill location, whic tends to mess up stack allocation. Those that come from previous iterations in this loop would be okay, but those from outside are a problem.
                 {
                   sym->usl.spillLoc = 0;
                   sym->isspilt = false;

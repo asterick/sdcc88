@@ -2,7 +2,7 @@
 ; File Created by SDCC : free open source ISO C Compiler
 ;--------------------------------------------------------
 	
-	.optsdcc -ms1c88 sdcccall(1)
+	.optsdcc -ms1c88
 ;--------------------------------------------------------
 ; Public variables in this module
 ;--------------------------------------------------------
