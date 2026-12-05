@@ -1,11 +1,4 @@
-// peeph.def - the S1C88 peephole rules (the single, complete definition file).
-//
-// sdcc88 is a standalone S1C88 port, NOT a z80 variant, so there is one peephole
-// file: this one. It began as SDCC's common z80 `peeph.def` and absorbed the
-// z80-port `peeph-z80.def` (the residual-branch -> jrs/jrl/carl mapping, now the
-// "S1C88 control-transfer mapping" section at the end). Rules that have no legal
-// S1C88 analog have been dropped and several were hardened for the S1C88 register
-// model; see docs/s1c88/HANDOFF.md "Peephole audit".
+// peeph.def - S1C88 peephole rules
 //
 // (c) Philipp Klaus Krause (pkk@spth.de, philipp@colecovision.eu) 2006 - 2021
 // (c) Sebastian 'basxto' Riedel (sdcc@basxto.de) 2020 - 2022
@@ -30,13 +23,11 @@ replace restart {
 	; common peephole 0a removed redundant load from %1 into %1.
 } if notVolatile(%1)
 
-// (peephole 0b removed — its `isPort('sm83')` gate never matches s1c88; #12-peep-audit.)
-
 replace restart {
 	ld	%1, %2
 } by {
 	; common peephole 1 removed dead load from %2 into %1.
-} if notVolatile(%1), notUsed(%1), notVolatile(%2), notSame(%1 '(hl+)' '(hl-)'), notSame(%2 '(hl+)' '(hl-)')
+} if notVolatile(%1), notUsed(%1), notVolatile(%2)
 
 replace restart {
 	%1	hl, %2
@@ -56,15 +47,11 @@ replace restart {
 	; common peephole 2c removed %1 %2 due to unused result.
 } if same(%1 'dec' 'inc'), same(%2 'hl' 'sp' 'ix' 'iy'), notUsed(%2)
 
-// (peephole 2d removed — it matched only z80 implied-accumulator rotates
-// rlca/rla/rrca/rra; the s1c88 codegen emits the operand forms rlc a/rl a/etc.,
-// so the rule could never fire.  #12-peep-audit.)
-
 replace restart {
 	ld	%1, %2 + %3
 } by {
 	; common peephole 3 removed dead load from %2 + %3 into %1.
-} if notVolatile(%1), notUsed(%1), notSame(%1 '(hl+)' '(hl-)')
+} if notVolatile(%1), notUsed(%1)
 // Should probably check for notVolatile(%2), too, but gives many false positives and no regression tests fail.
 
 replace restart {
@@ -109,14 +96,14 @@ replace restart {
 	%1	%2
 } by {
 	; common peephole 6a removed dead %1 %2
-} if same(%1 'inc' 'dec'), same(%2 'a' 'b' 'h' 'l' 'ixh' 'ixl' 'iyh' 'iyl'), notUsed(%2 'f')
+} if same(%1 'inc' 'dec'), same(%2 'a' 'b' 'h' 'l'), notUsed(%2 'f')
 
 //remove dead ALU instructions on 8-bit register
 replace restart {
 	%1	a, %2
 } by {
 	; common peephole 6b removed dead %1 a, %2
-} if same(%1 'sub' 'sbc' 'add' 'adc' 'and' 'or' 'xor'), notUsed('af')
+} if same(%1 'sub' 'sbc' 'add' 'adc' 'and' 'or' 'xor'), notUsed('a' 'f')
 
 //remove dead CP instructions
 replace restart {
@@ -129,7 +116,7 @@ replace restart {
 	%1	%2
 } by {
 	; common peephole 6d removed dead %1 %2
-} if same(%1 'rlc' 'rl' 'rrc' 'rr' 'sla' 'sra' 'srl' 'sll' 'sli'), notVolatile(%2), notUsed(%2 'f')
+} if same(%1 'rlc' 'rl' 'rrc' 'rr' 'sla' 'sra' 'srl' 'sll'), notVolatile(%2), notUsed(%2 'f')
 
 replace restart {
 	ld	%1, %2 (%3)
@@ -145,7 +132,7 @@ replace restart {
 } by {
 	; common peephole 9 loaded %3 from %2 directly instead of going through %1.
 	ld	%3, %2
-} if canAssign(%3 %2), notVolatile(%1), notUsed(%1), notSame(%3 '(hl)' '(hl+)' '(hl-)'), notSame(%1 '(hl+)' '(hl-)')
+} if canAssign(%3 %2), notVolatile(%1), notUsed(%1), notSame(%3 '(hl)')
 
 replace restart {
 	ld	%1, %2
@@ -153,7 +140,7 @@ replace restart {
 } by {
 	; common peephole 9a loaded %3 from %2 directly instead of going through %1.
 	ld	%3, %2
-} if canAssign(%3 %2), notVolatile(%1), notUsed(%1), canAssign('a' %1), notSame(%1 '(hl+)' '(hl-)'), operandsNotRelated(%1 %3)
+} if canAssign(%3 %2), notVolatile(%1), notUsed(%1), canAssign('a' %1), operandsNotRelated(%1 %3)
 
 replace restart {
 	ld	%1, hl
@@ -161,7 +148,7 @@ replace restart {
 } by {
 	; common peephole 9b reused value still in hl.
 	ld	%1, hl
-} if notVolatile(%1), notSame(%1 '(hl+)' '(hl-)')
+} if notVolatile(%1)
 
 replace restart {
 	ld	%1, %2
@@ -171,8 +158,8 @@ replace restart {
 	ld	%5, %2
 	; common peephole 10 loaded %5 from %2 directly instead of going through %1.
 	ld	%3, %4
-} if canAssign(%5 %2), notVolatile(%1), operandsNotRelated(%1 %4), operandsNotRelated(%1 %3), operandsNotRelated(%3 %5), operandsNotRelated(%4 %5), notUsed(%1), notSame(%3 %4 '(hl)' '(hl+)' '(hl-)'),
-   notVolatile(%5), notSame(%1 '(hl+)' '(hl-)'), notSame(%5 '(hl+)' '(hl-)')
+} if canAssign(%5 %2), notVolatile(%1), operandsNotRelated(%1 %4), operandsNotRelated(%1 %3), operandsNotRelated(%3 %5), operandsNotRelated(%4 %5), notUsed(%1), notSame(%3 %4 '(hl)'),
+   notVolatile(%5)
 // Rule OK unless both %5 and %4 are volatile, but we can't express that directly.
 
 replace restart {
@@ -223,7 +210,7 @@ replace restart {
 	ld	%7, %2 (%3)
 	; common peephole 15 loaded %2 (%3) into %7 directly instead of going through %1.
 	ld	%4, %5
-} if canAssign(%7 %2 %3), notVolatile(%1), notUsed(%1), operandsNotRelated(%1 %5), operandsNotRelated(%7 %4), operandsNotRelated(%7 %5), notSame(%4 '(hl)' '(hl+)' '(hl-)'), notSame(%5 '(hl)' '(hl+)' '(hl-)' '(iy)')
+} if canAssign(%7 %2 %3), notVolatile(%1), notUsed(%1), operandsNotRelated(%1 %5), operandsNotRelated(%7 %4), operandsNotRelated(%7 %5), notSame(%4 '(hl)'), notSame(%5 '(hl)' '(iy)')
 
 replace restart {
 	ld	%1,#%2
@@ -264,11 +251,6 @@ replace restart {
 	ld	(#%1 + %2),a
 	; common peephole 20 loaded (#%1) from a directly instead of using hl.
 } if notUsed('hl')
-
-// common peephole 21 (fold `ld a,m(ix); SHIFT a; ld m(ix),a` -> `SHIFT m(ix)`)
-// REMOVED for the S1C88: shifts/rotates can only target A, B, [HL] or [BR:ll],
-// never [IX+d]/[IY+d]. The fold would re-introduce an illegal indexed-memory
-// shift that the codegen (emit3_shift) deliberately routes through A to avoid.
 
 replace restart {
 	ld	%1,(hl)
@@ -410,32 +392,6 @@ replace restart {
 } if notUsed('hl' %2)
 
 replace restart {
-	push	af
-	inc	sp
-	ld	a, #%1
-	push	af
-	inc	sp
-} by {
-	; common peephole 37a pushed %4 instead of pushing a twice.
-	ld	%2, a
-	ld	%3, #%1
-	push	%4
-} if unusedReg(%4 'hl' 'ba'), canSplitReg(%4 %2 %3), notUsed('a')
-
-replace restart {
-	push	af
-	inc	sp
-	xor	a, a
-	push	af
-	inc	sp
-} by {
-	; common peephole 37b pushed %4 instead of pushing a twice.
-	ld	%2, a
-	ld	%3, #0x00
-	push	%4
-} if unusedReg(%4 'hl' 'ba'), canSplitReg(%4 %2 %3), notUsed('af')
-
-replace restart {
 	push	%1
 	inc	sp
 	push	%2
@@ -478,50 +434,7 @@ replace restart {
 } by {
 	; common peephole 41a remove double load to %1.
 	ld	%1, %3
-} if notVolatile(%1), notVolatile(%2), notSame(%1 '(hl+)' '(hl-)'), notSame(%2 '(hl+)' '(hl-)'), operandsNotRelated(%1 %3)
-
-
-replace restart {
-	push	%1
-	inc	sp
-	ld	a, %2
-	push	af
-	inc	sp
-} by {
-	ld	%4, %2
-	; common peephole 43 combined pushing of %3 and %2.
-	push	%1
-} if notSame(%1 'iy'), canSplitReg(%1 %3 %4), canAssign(%4 %2), notUsed(%4 'a')
-
-replace restart {
-	ld	a, %1
-	push	af
-	inc	sp
-	ld	a, %2 (%3)
-	push	af
-	inc	sp
-} by {
-	ld	%4, %1
-	ld	%5, %2 (%3)
-	; common peephole 44a combined pushing of %1 and %2 (%3).
-	push	%6
-} if unusedReg(%6 'hl' 'ba'), canSplitReg(%6 %4 %5), canAssign(%4 %1), notUsed('a')
-
-replace restart {
-	ld	a, (%1)
-	push	af
-	inc	sp
-	ld	a, (%2)
-	push	af
-	inc	sp
-} by {
-	ld	a, (%1)
-	ld	%4, a
-	ld	a, (%2)
-	ld	%5, a
-	; common peephole 44b combined pushing of (%1) and (%2).
-	push	%6
-} if unusedReg(%6 'hl' 'ba'), notSame(%6 %1 %2), canSplitReg(%6 %4 %5)
+} if notVolatile(%1), notVolatile(%2), operandsNotRelated(%1 %3)
 
 replace restart {
 	ld	%1, #%2
@@ -536,54 +449,6 @@ replace restart {
 	; common peephole 46 replace 16-bit immediate load by 8-bit one.
 	ld	%3, #%4
 } if canSplitReg(%1 %3 %5), immdInRange(0x00 0xff '/' %2 256 %4), canAssign(%3 %4), notUsed(%5)
-
-replace restart {
-	ld	a, %1 (%3)
-	push	af
-	inc	sp
-	ld	a, %2 (%3)
-	push	af
-	inc	sp
-} by {
-	; common peephole 47a pushed %1 (%3), %2 (%3) through %6 instead of af.
-	ld	%4, %1 (%3)
-	ld	%5, %2 (%3)
-	push	%6
-} if unusedReg(%6 'hl' 'ba'), canSplitReg(%6 %4 %5), notUsed('a')
-
-replace restart {
-	ld	a, (hl)
-	push	af
-	inc	sp
-	%1	hl
-	ld	a, (hl)
-	push	af
-	inc	sp
-} by {
-	; common peephole 47b pushed (hl), %1, (hl) through %4 instead of af.
-	ld	a, (hl)
-	%1	hl
-	ld	%2, a
-	ld	a, (hl)
-	ld	%3, a
-	push	%4
-} if same(%1 'inc' 'dec'), unusedReg(%4 'ba'), canSplitReg(%4 %2 %3), notUsed('a')
-
-replace restart {
-	ld	a, (%5)
-	push	af
-	inc	sp
-	ld	a, (%6)
-	push	af
-	inc	sp
-} by {
-	; common peephole 47c pushed (%5), (%6) through %4 instead of af.
-	ld	a, (%5)
-	ld	%2, a
-	ld	a, (%6)
-	ld	%3, a
-	push	%4
-} if same(%5 'hl' 'hl+' 'hl-'), same(%6 'hl' 'hl+' 'hl-'), unusedReg(%4 'ba'), canSplitReg(%4 %2 %3)
 
 replace restart {
 	ld	%1, %4
@@ -657,8 +522,6 @@ replace restart {
 	ld	%2, %3
 } if notUsed(%1), operandsNotRelated(%1 %3), operandsNotRelated(%1 %2)
 
-// S1C88: exclude de/bc — only ba/hl are byte-addressable; splitting de/bc
-// would emit nonexistent d/e/c byte regs (ld e,l; ld d,h).
 replace restart {
 	push	%1
 	pop	%2
@@ -668,15 +531,6 @@ replace restart {
 	; common peephole 52a replaced push/pop pair by loads.
 } if canSplitReg(%1 %3 %4), canSplitReg(%2 %5 %6), notSame(%1 %2 'ix' 'iy'), notUsed(%1)
 
-replace restart {
-	push	%1
-	pop	af
-} by {
-	ld	a, %3
-	; common peephole 52b replaced push/pop pair by load.
-} if canSplitReg(%1 %3 %4), notUsed('f')
-
-// S1C88: exclude de/bc (see 52a).
 replace restart {
 	push	%1
 	ld	%1, %7
@@ -774,11 +628,6 @@ replace restart {
 	ld	(hl), %4
 } if notUsed(%3 'hl'), operandsNotRelated(%4 'hl')
 
-// NB: z80 peephole 61 (fold `ld r,#a; bit/res/set n,d(r)` -> `ld hl,#a+d;
-// bit/res/set n,(hl)`) REMOVED for the S1C88: there is no RES/SET instruction at
-// all, and BIT is `bit {a,b,(hl)},#mask` (not z80 `bit n,reg`). The input form is
-// never emitted, and the output form is illegal. (Same reason 75/76 below.)
-
 
 
 
@@ -800,7 +649,6 @@ replace restart {
 	; common peephole 68 reversed ld and or.
 } if notUsed('hl')
 
-// can be further optimized to (hl+) on gbz80
 replace restart {
 	ld	%1, l
 	ld	%2, h
@@ -829,15 +677,10 @@ replace restart {
 	; common peephole 71 eliminate unnecessary initialization of %1 register.
 	push	%3
 	inc	sp
-} if same(%1 'l' 'ixl' 'iyl'), canJoinRegs('' %1 %4), same(%3 %4), notUsed(%1)
+} if same(%1 'l'), canJoinRegs('' %1 %4), same(%3 %4), notUsed(%1)
 
 
 
-
-// NB: z80 peepholes 75 and 76 (fold `ld a,X; set/res n,a; ld X,a` -> `set/res
-// n,X`) REMOVED for the S1C88: there is no RES/SET instruction (bit clears/sets
-// are done with `and/or X,#mask`), so both the input and output forms are illegal
-// here. gen.c never emits set/res.
 
 replace restart {
 	ld	%1, #%2 + %3
@@ -1081,7 +924,7 @@ replace {
 	xor	a, a
 	ld	(%1), a
 	ld	(hl), a
-} if same(%1 'hl' 'hl+' 'hl-'), operandsLiteral(%2), immdInRange(0 0 '+' %2 0 %3)
+} if same(%1 'hl'), operandsLiteral(%2), immdInRange(0 0 '+' %2 0 %3)
 
 replace {
 	xor	a, a
@@ -1191,8 +1034,7 @@ replace restart {
 	%2	%3
 	%1
 } if same(%2 'inc' 'dec'), same(%3 'hl'), same(%1 'cpl' 'sra' 'swap' 'nop'), notUsed('f')
-// S1C88: 16-bit inc/dec hl sets Z/V/N (z80 leaves all flags), so this reorder
-// changes the live flags across %1 — only safe when the flags are dead. (96a)
+// 16-bit inc/dec sets Z, V and N, so the reordering needs dead flags.
 
 replace restart {
 	%4	%1, %2
@@ -1201,7 +1043,7 @@ replace restart {
 	; common peephole 96b move %3 %5 before %4 %1, %2
 	%3	%5
 	%4	%1, %2
-} if same(%3 'inc' 'dec'), same(%5 'hl'), same(%4 'ld' 'ldh' 'cp' 'add' 'adc' 'and' 'or' 'xor' 'sub' 'sbc' 'set' 'res' 'bit' 'in' 'out' 'in0' 'out0'), operandsNotRelated(%1 %5), operandsNotRelated(%2 %5), notUsed('f')
+} if same(%3 'inc' 'dec'), same(%5 'hl'), same(%4 'ld' 'cp' 'add' 'adc' 'and' 'or' 'xor' 'sub' 'sbc' 'bit'), operandsNotRelated(%1 %5), operandsNotRelated(%2 %5), notUsed('f')
 // S1C88: 16-bit inc/dec hl sets Z/V/N — only reorder when flags are dead. (96b)
 
 replace restart {
@@ -1225,17 +1067,13 @@ replace restart {
 // 96d needs no notUsed('f') (cf. 96a-c): push/pop are flag-neutral, so reordering
 // inc/dec hl around them leaves the net flag state unchanged even on the S1C88.
 
-// (peepholes 97a/97b removed — both gated on `same(%1 'bc' 'de')`, register
-// pairs the s1c88 allocator never produces (the model is BA+HL only), so neither
-// could fire.  #12-peep-audit.)
-
 replace restart {
 	ld	%1, a
 	ld	a, %1
 } by {
 	ld	%1, a
 	; common peephole 98 removed redundant load from %1 into a.
-} if notVolatile(%1), notSame(%1 '(hl+)' '(hl-)')
+} if notVolatile(%1)
 // This gives many false negatives and without the test no problems are encountered in the regression tests
 // Maybe we can try this after 2.7.0 release
 
@@ -1255,7 +1093,7 @@ replace restart {
 	ld	%1, a
 	or	a, %2
 	; common peephole 99 removed load by reordering or arguments.
-} if notVolatile(%1), canAssign('b' %2), notSame(%1 '(hl+)' '(hl-)'), notSame(%2 'l' 'h')
+} if notVolatile(%1), canAssign('b' %2), notSame(%2 'l' 'h')
 // canAssign('b' %2) is true, iff or a,%2 is possible.
 
 replace restart {
@@ -1359,7 +1197,7 @@ replace {
 	ld	a,%2
 	ld	%1,a
 	; common peephole 103 loaded value in a first and used it next
-} if notVolatile(%1 %2), canAssign(%1 'a'), operandsNotRelated(%1 %2), notSame(%1 '(hl+)' '(hl-)'), notSame(%2 '(hl+)' '(hl-)')
+} if notVolatile(%1 %2), canAssign(%1 'a'), operandsNotRelated(%1 %2)
 
 // Cannot allow (hl) for %2, as otherwise the first ld could have a different width from the second (8- vs 16-bit). E.g. ld hl, (hl)
 replace restart {
@@ -1380,7 +1218,7 @@ replace restart {
 	ld	%1,%2
 	ld	%3,%4
 	; common peephole 104 removed redundant load from %3%1 into %4%2
-} if notVolatile(%1 %2 %3 %4), notSame(%1 '(hl+)' '(hl-)'), notSame(%2 '(hl+)' '(hl-)'), notSame(%3 '(hl+)' '(hl-)'), notSame(%4 '(hl+)' '(hl-)')
+} if notVolatile(%1 %2 %3 %4)
 
 replace restart {
 	ld	%2, %1
@@ -1405,7 +1243,7 @@ replace restart {
 	jp	%3,%4
 	; common peephole 107 removed load from %1 into a by replacing sub with cp
 	assert	a=%1
-} if notVolatile(%1), notUsedFrom(%4 'a'), notSame(%1 '(hl+)' '(hl-)')
+} if notVolatile(%1), notUsedFrom(%4 'a')
 
 replace restart {
 	assert	a=%1
@@ -1432,7 +1270,7 @@ replace restart {
 	ld	%1,%3
 } by {
 	ld	%4,%2
-	; common peephole 110 moved %2 directly into de instead of going through %1.
+	; common peephole 110 moved %2 directly into %4 instead of going through %1.
 	ld	%1,%3
 }
 
@@ -1494,11 +1332,6 @@ replace restart {
 	%3	a, (hl)
 } if notUsed(%1), same(%3 'and' 'add' 'cp' 'or' 'sub' 'xor')
 	
-// common peephole 116/117 (fold `ld a,m(ix); inc/dec a; ld m(ix),a` -> `inc/dec
-// m(ix)`) REMOVED for the S1C88: 8-bit INC/DEC target A/B/L/H, [HL] or [BR:ll],
-// never [IX+d]/[IY+d]. The fold would re-introduce an illegal indexed-memory
-// INC/DEC; the unfolded `ld a,m; inc a; ld m,a` is legal and leaves Z set by
-// `inc a` (preserved by the store) for any following branch.
 
 replace restart {
 	ld	%1,a
@@ -1793,14 +1626,6 @@ replace {
 } if operandsLiteral(%2 %3), immdInRange(0 0xFFFF '-' %2 %3 %x4), canSplitReg(%1 %0 %0)
 
 
-// Bug #3102
-//replace {
-//	ld	%1, (#%2 + 0)
-//} by {
-//	; common peephole 130g removed unnecessary +0 to immediate
-//	ld	%1, (#%2)
-//}
-
 replace {
 	ld	(#%2 + 0), %1
 } by {
@@ -1834,14 +1659,6 @@ replace restart {
 } if notUsed('hl'), notSame(%2 'hl')
 
 replace restart {
-	pop	af
-	ld	sp,%1
-} by {
-	; common peephole 133 removed redundant pop af.
-	ld	sp,%1
-} if notUsed('a')
-
-replace restart {
 	inc	sp
 	ld	sp,%1
 } by {
@@ -1871,10 +1688,7 @@ replace restart {
 	; common peephole 136 replaced call at end of function by jump moving call beyond pop ix (tail call optimization).
 } if symmParmStack(%1), notSame(%1 '(__sdcc_fptr)')
 
-// S1C88: the same tail-call optimization for the banked pseudo-ops (the rules
-// above match z80 `call`, but s1c88 codegen emits `bcall`/`bjump`). `bcall f;
-// ret` -> `bjump f`: f's RET returns straight to our caller (and, in maximum
-// mode, restores the caller's bank that its own bcall pushed).
+// bcall f; ret -> bjump f: the return of f goes straight to our caller.
 replace restart {
 	bcall	%1
 	ret
@@ -1901,7 +1715,7 @@ replace restart {
 	ld	%1,#%2
 	ld	%3,%4
 	; common peephole 137 removed load of #%2 into %1 since it's still there.
-} if notVolatile(%1), operandsNotRelated(%3 %1), notSame(%1 '(hl+)' '(hl-)')
+} if notVolatile(%1), operandsNotRelated(%3 %1)
 
 
 
@@ -1911,8 +1725,6 @@ replace restart {
 
 
 
-
-// those might work for tlcs90 too
 
 
 
@@ -1929,21 +1741,6 @@ replace restart {
 %4:
 	ld	%1,%5
 }
-
-replace restart {
-	pop	af
-	ld	%1,#%2
-	ld	%3 (%1),%4
-	ld	%1,#%5
-} by {
-	ld	a,%4
-	ld	(#%2 + %3),a
-	; common peephole 148 used #%2 directly instead of going through %1 using indirect addressing.
-	pop	af
-	ld	%1,#%5
-} if notSame(%3 'a')
-
-
 
 replace restart {
 	ld	%1,a
@@ -2048,7 +1845,7 @@ replace restart {
 	dec	%1
 } by {
 	; common peephole 156c removed inc %1 / dec %1 pair.
-} if same(%1 'a' 'b' 'h' 'l' 'ixh' 'ixl' 'iyh' 'iyl'), notUsed('zf' 'vf' 'nf')
+} if same(%1 'a' 'b' 'h' 'l'), notUsed('zf' 'vf' 'nf')
 
 replace restart {
 	inc	%2
@@ -2202,7 +1999,7 @@ replace restart {
 } by {
 	ld	%1,%2
 	; common peephole 176a remove unnecessary load back
-} if notVolatile(%1), notVolatile(%2), notSame(%1 '(hl+)' '(hl-)'), notSame(%2 '(hl+)' '(hl-)')
+} if notVolatile(%1), notVolatile(%2)
 
 // dec is left there to be removed by other rules
 replace restart {
@@ -2220,14 +2017,6 @@ replace restart {
 	or	a, %2
 	dec	%1
 } if canSplitReg(%1 %0 %0), notSame(%2 'l' 'h')
-
-replace restart {
-	ld	a, %1
-	push	af
-} by {
-	push	%2
-	; common peephole 177a replace pushed register pair
-} if notUsed('a'), canJoinRegs(%1 '' %2), canSplitReg(%2 %3), same(%3 %1)
 
 replace restart {
 	push	%1
@@ -2343,15 +2132,12 @@ replace restart {
 	; common peephole 195-2: remove always true check
 } if same(%3 'jrs' 'jp' 'call'), notUsed('a'), labelRefCountChange(%4 -1)
 
-// These ex-generating rules should be among the last ones since ex counts as a read from both hl and de for notUsed().
+// The ex-generating rules should be among the last ones, since ex counts as a read of both of its operands for notUsed().
 barrier
 
 
 
-// We want this one, even if it doesn't trigger in regression tests, since it is geh last line
-// of defence against ld r, r in the compiler. ld r, r is not just an inefficiency, but dangerous
-// for Rabbits. ld r, r support is inconsistent among Rabbits, and even otherwise binary-compatible
-// Rabbits differ in their support for it.
+// Last line of defence against ld r, r from the compiler.
 replace restart
 {
 	ld	%1, %1
@@ -2379,17 +2165,10 @@ replace restart {
 	; common peephole 160 replaced jump by return.
 } if labelIsReturnOnly(%5), labelRefCountChange(%5 -1)
 
-// NB: z80 peephole 161 (jp cc,retlabel -> ret cc) was REMOVED for the S1C88:
-// the S1C88 has NO conditional return (`ret C`/`ret Z`/... are "missing/improper
-// operator"), so the fold produced illegal output. It WAS firing on real codegen
-// (genIfx return paths) and miscompiling. Unconditional jp->ret (160) is kept.
-
 // Replace jp by ret before replacing jp by jrs, since using ret can reduce the number of references to jump labels.
 barrier
 
-// The S1C88's only short jump is jrs (8-bit relative); an in-range jp shortens
-// directly to it. (On z80 this rule produced `jr`, then a second pass mapped
-// jr->jrs; the S1C88 has no `jr`, so emit jrs here and skip the intermediary.)
+// The only short jump is jrs (8-bit relative).
 replace restart {
 	jp	%5
 } by {
@@ -2397,10 +2176,7 @@ replace restart {
 	jrs	%5
 } if optimizeFor('!code-speed'), labelInRange(%5)
 
-// NB: z80 peephole 162a (jp->jr for z180/ez80/rabbit/tlcs90) was REMOVED: its
-// isPort() gate never matches 's1c88', so it was dead. 162 above covers us.
-// labelInRange(%5) gates the jrs 8-bit range; out-of-range jp falls through to
-// the jp->jrl map (s1c88-j3/j4) in the control-transfer section below.
+// A jp that is out of jrs range becomes a jrl below.
 
 replace restart {
 	jp	%1, %5
@@ -2445,60 +2221,42 @@ replace {
 	; peephole s1c88-sp2 removed add pair,#0
 } if same(%1 'hl' 'ix' 'iy'), notUsed('f')
 
-// ==========================================================================
-// S1C88 control-transfer mapping (was peeph-z80.def) -- KEEP LAST.
-// These run after the jp->ret (160) and jp->jrs (162/163) passes above, so an
-// in-range jump is already jrs (2 bytes) and only out-of-range/external ones
-// reach here to fall through to jrl/carl (3 bytes). Do not move these earlier.
-// ==========================================================================
+// Control-transfer mapping. These rules must stay last: they run after the
+// jp -> ret and jp -> jrs rules above, so only out-of-range and external
+// branches reach them.
 
 
-// NB: z80 peephole 178 (xor a,a; ld d(ix),a -> ld d(ix),#0) was REMOVED for the
-// S1C88: immediate-to-indexed-memory (and immediate-to-absolute) stores are
-// illegal on the S1C88 (only `ld (hl),#nn` exists; `ld d(ix),#nn`/`ld (hhll),#nn`
-// are "Invalid Addressing Mode"). The unfolded `xor a,a; ld d(ix),a` is legal.
-
-// --- S1C88: all control transfers are PC-relative --------------------------
-// The z80 model emits absolute jp/call; the generic peeph.def shortens an
-// in-range jp to a short relative jump (162/163 above, which emit jrs directly
-// for the S1C88). The S1C88 has no absolute jp/call — short relative is jrs/cars
-// (8-bit), long relative is jrl/carl (16-bit). Map the residual (out-of-range or
-// external) z80 branch mnemonics to their S1C88 long-relative equivalents.
-//
-// Conditional forms convert only for the basic flags c/nc/z/nz — jrl/jrs encode
-// just those; the S1C88 signed/flag conditions (lt/ge/gt/le/v/nv/p/m/f0..) are
-// CE-page short-only and stay as `jp <cc>`, which the assembler lowers via its
-// invert-and-skip path (jrs <inv>,+4 ; jrl).  (No z80 parity po/pe — genCmp now
-// emits the native S1C88 overflow conditions v/nv directly.)
-// The notSame() guards keep the computed jp hl / jp (iy) / call (iy) forms from
-// being mis-rewritten into a relative branch.
+// All control transfers are PC-relative: jrs/cars with an 8-bit and jrl/carl
+// with a 16-bit displacement. jrl and jrs encode only the conditions c, nc, z
+// and nz; a jp on any other condition is left for the assembler to expand.
+// The notSame() guards keep the computed jp hl and call (iy) forms.
 
 replace {
 	jp	%5
 } by {
 	jrl	%5
-	; peephole s1c88-j3 z80 jp -> s1c88 jrl (16-bit relative)
+	; peephole s1c88-j3 jp -> jrl (16-bit relative)
 } if notSame(%5 'hl' 'ix' 'iy')
 
 replace {
 	jp	%1, %5
 } by {
 	jrl	%1, %5
-	; peephole s1c88-j4 z80 jp cc -> s1c88 jrl cc
+	; peephole s1c88-j4 jp cc -> jrl cc
 } if same(%1 'C' 'NC' 'NZ' 'Z')
 
 replace {
 	call	%5
 } by {
 	carl	%5
-	; peephole s1c88-j5 z80 call -> s1c88 carl (16-bit relative call)
+	; peephole s1c88-j5 call -> carl (16-bit relative call)
 } if notSame(%5 'hl' 'ix' 'iy' '(__sdcc_fptr)')
 
 replace {
 	call	%1, %5
 } by {
 	carl	%1, %5
-	; peephole s1c88-j6 z80 call cc -> s1c88 carl cc
+	; peephole s1c88-j6 call cc -> carl cc
 } if same(%1 'C' 'NC' 'NZ' 'Z')
 
 // genCmp emits the native signed-condition branches as `jp LT`/`jp GE` (and the

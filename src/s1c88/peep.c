@@ -189,7 +189,7 @@ s1c88MightReadFlagCondition(const char *cond, const char *what)
   while(isspace (*cond))
     cond++;
 
-  /* S1C88 v/nv test the overflow flag V (token "vf"; replaces the z80 po/pe). */
+  /* v/nv test the overflow flag, m/p the negative flag. */
   if(tolower(cond[0]) == 'v' || !STRNCASECMP(cond, "nv", 2))
     return !strcmp(what, "vf");
   if(tolower(cond[0]) == 'm' || tolower(cond[0]) == 'p')
@@ -242,12 +242,7 @@ s1c88MightReadFlag(const lineNode *pl, const char *what)
   if(ISINST(pl->line, "ld") ||
      ISINST(pl->line, "or") ||
      ISINST(pl->line, "cp") ||
-     ISINST(pl->line, "di") ||
-     ISINST(pl->line, "ei") ||
-     ISINST(pl->line, "im") ||
-     ISINST(pl->line, "in"))
-    return false;
-  if(ISINST(pl->line, "nop") ||
+     ISINST(pl->line, "nop") ||
      ISINST(pl->line, "add") ||
      ISINST(pl->line, "sub") ||
      ISINST(pl->line, "and") ||
@@ -256,74 +251,30 @@ s1c88MightReadFlag(const lineNode *pl, const char *what)
      ISINST(pl->line, "inc") ||
      ISINST(pl->line, "cpl") ||
      ISINST(pl->line, "bit") ||
-     ISINST(pl->line, "res") ||
-     ISINST(pl->line, "set") ||
      ISINST(pl->line, "pop") ||
      ISINST(pl->line, "rlc") ||
      ISINST(pl->line, "rrc") ||
      ISINST(pl->line, "sla") ||
      ISINST(pl->line, "sra") ||
      ISINST(pl->line, "srl") ||
-     ISINST(pl->line, "scf") ||
-     ISINST(pl->line, "cpd") ||
-     ISINST(pl->line, "cpi") ||
-     ISINST(pl->line, "ind") ||
-     ISINST(pl->line, "ini") ||
-     ISINST(pl->line, "ldd") ||
-     ISINST(pl->line, "ldi") ||
      ISINST(pl->line, "neg") ||
-     ISINST(pl->line, "rld") ||
-     ISINST(pl->line, "rrd") ||
      ISINST(pl->line, "mlt") ||
      ISINST(pl->line, "div") ||
-     ISINST(pl->line, "out"))
+     ISINST(pl->line, "halt"))
     return false;
-  if(ISINST(pl->line, "halt") ||
-     ISINST(pl->line, "rlca") ||
-     ISINST(pl->line, "rrca") ||
-     ISINST(pl->line, "cpdr") ||
-     ISINST(pl->line, "cpir") ||
-     ISINST(pl->line, "indr") ||
-     ISINST(pl->line, "inir") ||
-     ISINST(pl->line, "lddr") ||
-     ISINST(pl->line, "ldir") ||
-     ISINST(pl->line, "outd") ||
-     ISINST(pl->line, "outi") ||
-     ISINST(pl->line, "djnz"))
-    return false;
-
-  
-
-  
-
-  
-
-  
 
   if(ISINST(pl->line, "rl") ||
      ISINST(pl->line, "rr") ||
-     ISINST(pl->line, "rla") ||
-     ISINST(pl->line, "rra") ||
      ISINST(pl->line, "sbc") ||
-     ISINST(pl->line, "adc") ||
-     ISINST(pl->line, "ccf"))
+     ISINST(pl->line, "adc"))
     return (!strcmp(what, "cf"));
 
-  if(ISINST(pl->line, "push"))
-    return (argCont(pl->line + 4, "af"));
-
-  if(ISINST(pl->line, "ex"))
-    return (argCont(pl->line + 2, "af"));
-
-  // catch c, nc, z, nz, po, pe, p and m
-  if(ISINST(pl->line, "jp") ||
-     ISINST(pl->line, "jr"))
-    return (strchr(pl->line, ',') && s1c88MightReadFlagCondition(pl->line + 2, what));
-
-  // flags don't matter according to calling convention
-  if(ISINST(pl->line, "reti") ||
-     ISINST(pl->line, "retn"))
+  if(ISINST(pl->line, "push") ||
+     ISINST(pl->line, "ex"))
     return false;
+
+  if(ISINST(pl->line, "jp"))
+    return (strchr(pl->line, ',') && s1c88MightReadFlagCondition(pl->line + 2, what));
 
   if(ISINST(pl->line, "call"))
     return (strchr(pl->line, ',') && s1c88MightReadFlagCondition(pl->line + 4, what));
@@ -331,18 +282,6 @@ s1c88MightReadFlag(const lineNode *pl, const char *what)
   if(ISINST(pl->line, "ret"))
     return (pl->line[3] == '\t' && s1c88MightReadFlagCondition(pl->line + 3, what));
 
-  // we don't know anything about this
-  if(ISINST(pl->line, "rst"))
-    return true;
-
-  
-    
-  
-
-  
-
-  
- 
   return true; // Fail-safe: we have no idea what happens at this line, so assume it might read anything.
 }
 
@@ -357,19 +296,6 @@ s1c88MightRead(const lineNode *pl, const char *what)
   if(ISINST(pl->line, "call") && strcmp(what, "sp") == 0)
     return TRUE;
 
-  if(strcmp(pl->line, "call\t__initrleblock") == 0 && (strchr(what, 'd') != 0 || strchr(what, 'e') != 0))
-    return TRUE;
-
-  if(strcmp(pl->line, "call\t___sdcc_call_hl") == 0 && (strchr(what, 'h') != 0 || strchr(what, 'l') != 0))
-    return TRUE;
-
-  if(strcmp(pl->line, "call\t___sdcc_call_iy") == 0 && strstr(what, "iy") != 0)
-    return TRUE;
-
-  if(strncmp(pl->line, "call\t___sdcc_bcall_", 19) == 0)
-    if (strchr (what, pl->line[19]) != 0 || strchr (what, pl->line[20]) != 0 || strchr (what, pl->line[21]) != 0)
-      return TRUE;
-
   if(ISINST(pl->line, "call") && strchr(pl->line, ',') == 0)
     {
       const symbol *f = findSym (SymbolTab, 0, pl->line + 6);
@@ -379,20 +305,9 @@ s1c88MightRead(const lineNode *pl, const char *what)
         return s1c88MightBeParmInCallFromCurrentFunction(what);
     }
 
-  if(ISINST(pl->line, "reti") || ISINST(pl->line, "retn"))
-    return(strcmp(what, "sp") == 0);
-
   if(ISINST(pl->line, "ret")) // S1C88: a ;pcall-tagged ret IS a function-pointer CALL (RET-dispatch) — its arguments are read by the callee
     return s1c88IsReturned(what) || (strstr(pl->line, ";pcall") && s1c88MightBeParmInCallFromCurrentFunction(what)) || strcmp(what, "sp") == 0;
 
-  if(!strcmp(pl->line, "ex\t(sp), hl") || !strcmp(pl->line, "ex\t(sp),hl"))
-    return(!strcmp(what, "h") || !strcmp(what, "l") || strcmp(what, "sp") == 0);
-  if(!strcmp(pl->line, "ex\t(sp), ix") || !strcmp(pl->line, "ex\t(sp),ix"))
-    return(!!strstr(what, "ix") || strcmp(what, "sp") == 0);
-  if(!strcmp(pl->line, "ex\t(sp), iy") || !strcmp(pl->line, "ex\t(sp),iy"))
-    return(!!strstr(what, "iy") || strcmp(what, "sp") == 0);
-  if(!strcmp(pl->line, "ex\tde, hl") || !strcmp(pl->line, "ex\tde,hl"))
-    return(!strcmp(what, "h") || !strcmp(what, "l") || !strcmp(what, "d") || !strcmp(what, "e"));
   if(ISINST(pl->line, "ld"))
     {
       if(argCont(strchr(pl->line, ','), what))
@@ -421,13 +336,7 @@ s1c88MightRead(const lineNode *pl, const char *what)
 
   if (ISINST(pl->line, "adc") || ISINST(pl->line, "add") || ISINST(pl->line, "and") || ISINST(pl->line, "sbc") || ISINST(pl->line, "sub") || ISINST(pl->line, "xor"))
     {
-      const char *arg;
-      if (ISINST(pl->line, "multu"))
-        arg = pl->line + 5;
-      else if (ISINST(pl->line, "multuw"))
-        arg = pl->line + 6;
-      else
-        arg = pl->line + 4;
+      const char *arg = pl->line + 4;
       while(isspace(*arg))
         arg++;
       if(arg[0] == 'a' && arg[1] == ',')
@@ -520,18 +429,7 @@ s1c88MightRead(const lineNode *pl, const char *what)
   if(ISINST(pl->line, "cpl"))
     return(!strcmp(what, "a"));
 
-  if(ISINST(pl->line, "di") || ISINST(pl->line, "ei"))
-    return(false);
-
   // Rotate and shift group
-  if(ISINST(pl->line, "rlca") ||
-     ISINST(pl->line, "rla")  ||
-     ISINST(pl->line, "rrca") ||
-     ISINST(pl->line, "rra")  ||
-     ISINST(pl->line, "daa"))
-    {
-      return(strcmp(what, "a") == 0);
-    }
   if(ISINST(pl->line, "rl") ||
      ISINST(pl->line, "rr"))
     {
@@ -545,93 +443,26 @@ s1c88MightRead(const lineNode *pl, const char *what)
     {
       return(argCont(pl->line + 4, what));
     }
-  
-  if((ISINST(pl->line, "rld") ||
-     ISINST(pl->line, "rrd")))
-    return(!!strstr("ahl", what));
 
-  // Bit test: the S1C88 operand order is `bit reg, #mask` — the REGISTER is
-  // the FIRST operand (before the comma).
-  // Scanning the wrong side made notUsed() think `bit a, #0x01` doesn't read
-  // A, so peephole 7 deleted the A reload before it (caught by tests/emu 03,
-  // a wrong quotient out of the C-compiled __divuint). argCont stops at the
-  // comma. set/res don't exist on the S1C88 (bits are done via and/or a,#mask)
-  // but keep them conservative should one ever appear.
-  if(ISINST(pl->line, "bit") ||
-     ISINST(pl->line, "set") ||
-     ISINST(pl->line, "res"))
+  // bit reg, #mask reads its first operand.
+  if(ISINST(pl->line, "bit"))
     {
       return(argCont(pl->line + 4, what));
     }
 
-  if (ISINST(pl->line, "ccf") || ISINST(pl->line, "scf") || ISINST(pl->line, "nop") || ISINST(pl->line, "halt"))
+  if (ISINST(pl->line, "nop") || ISINST(pl->line, "halt"))
     return(false);
 
-  if(ISINST(pl->line, "jp") || ISINST(pl->line, "jr"))
+  if(ISINST(pl->line, "jp"))
     return(false);
 
-  if(ISINST(pl->line, "djnz"))
-    return(strchr(what, 'b') != 0);
-
-  if((ISINST(pl->line, "ldd") || ISINST(pl->line, "lddr") || ISINST(pl->line, "ldi") || ISINST(pl->line, "ldir")))
-    return(strchr("bcdehl", *what));
-  
-
-  if((ISINST(pl->line, "cpd") || ISINST(pl->line, "cpdr") || ISINST(pl->line, "cpi") || ISINST(pl->line, "cpir")))
-    return(strchr("abchl", *what));
-
-  if(ISINST(pl->line, "out"))
-    return(strstr(strchr(pl->line + 4, ','), what) != 0 || strstr(pl->line + 4, "(c)") && (!strcmp(what, "b") || !strcmp(what, "c")));
-  if(ISINST(pl->line, "in"))
-    return(!strstr(strchr(pl->line + 4, ','), "(c)") && !strcmp(what, "a") || strstr(strchr(pl->line + 4, ','), "(c)") && (!strcmp(what, "b") || !strcmp(what, "c")));
-
-  
-
-  if((ISINST(pl->line, "ini") || ISINST(pl->line, "ind") || ISINST(pl->line, "inir") || ISINST(pl->line, "indr") ||
-    ISINST(pl->line, "outi") || ISINST(pl->line, "outd") || ISINST(pl->line, "otir") || ISINST(pl->line, "otdr")))
-    return(strchr("bchl", *what));
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-    
-  
-
-  
-    
-  if (ISINST(pl->line, "lidr") || ISINST(pl->line, "lsddr") || ISINST(pl->line, "lsidr"))
-    return(strchr("bcdehl", *what));
-
-  
-
-  
-
-  
-
-  
-
-  /* TODO: Can we know anything about rst? */
-  if(ISINST(pl->line, "rst"))
-    return(true);
-    
   return(true);
 }
 
 static bool
 s1c88UncondJump(const lineNode *pl)
 {
-  if((ISINST(pl->line, "jp") || ISINST(pl->line, "jr")) &&
-     strchr(pl->line, ',') == 0)
+  if(ISINST(pl->line, "jp") && strchr(pl->line, ',') == 0)
     return TRUE;
   return FALSE;
 }
@@ -639,42 +470,22 @@ s1c88UncondJump(const lineNode *pl)
 static bool
 s1c88CondJump(const lineNode *pl)
 {
-  if(((ISINST(pl->line, "jp") || ISINST(pl->line, "jr")) &&
-      strchr(pl->line, ',') != 0) ||
-     ISINST(pl->line, "djnz"))
+  if(ISINST(pl->line, "jp") && strchr(pl->line, ',') != 0)
     return TRUE;
   return FALSE;
 }
 
-// TODO: z80 flags only partly implemented
 static bool
 s1c88SurelyWritesFlag(const lineNode *pl, const char *what)
 {
-  /* LD instruction is never change flags except LD A,I and LD A,R.
-    But it is most popular instruction so place it first */
-  if(ISINST(pl->line, "ld"))
-    {
-      if(!!strcmp(what, "vf") ||
-          !argCont(pl->line+3, "a"))
-        return false;
-      const char *p = strchr(pl->line+4, ',');
-      if (p == NULL)
-        return false; /* unknown instruction */
-      ++p;
-      return argCont(p, "i") || argCont(p, "r");
-    }
-
-  if(ISINST(pl->line, "rlca") ||
-     ISINST(pl->line, "rrca") ||
-     ISINST(pl->line, "rra")  ||
-     ISINST(pl->line, "rla"))
-    return (!!strcmp(what, "zf") && !!strcmp(what, "nf") && !!strcmp(what, "vf"));
-
   // `ld sc, a` / `pop sc` reload the whole flag byte; `and/or/xor sc, #nn`
   // rewrite it from its OLD value (a read-modify-write), so they surely write
   // nothing in the dead-flag sense.
   if(s1c88NamesSC(pl, false))
     return !(ISINST(pl->line, "and") || ISINST(pl->line, "or") || ISINST(pl->line, "xor"));
+
+  if(ISINST(pl->line, "ld"))
+    return false;
 
   // ISA (instruction-set.md "Flags by sub-class"): ADD/ADC/SUB/SBC/CP/NEG set
   // Z C V N; AND/OR/XOR and BIT set only Z N (C V unchanged); the rotates and
@@ -702,27 +513,6 @@ s1c88SurelyWritesFlag(const lineNode *pl, const char *what)
      ISINST(pl->line, "rr"))
     return (!!strcmp(what, "vf"));
 
-  if(ISINST(pl->line, "cpd") ||
-     ISINST(pl->line, "cpi") ||
-     ISINST(pl->line, "ind") ||
-     ISINST(pl->line, "ini") ||
-     ISINST(pl->line, "rrd"))
-    return (!!strcmp(what, "cf"));
-
-  if(ISINST(pl->line, "cpdr") ||
-     ISINST(pl->line, "cpir") ||
-     ISINST(pl->line, "indr") ||
-     ISINST(pl->line, "inir") ||
-     ISINST(pl->line, "otdr") ||
-     ISINST(pl->line, "otir") ||
-     ISINST(pl->line, "outd") ||
-     ISINST(pl->line, "outi"))
-    return (!!strcmp(what, "cf"));
-
-  if(ISINST(pl->line, "ccf") ||
-    ISINST(pl->line, "scf"))
-    return (!strcmp(what, "cf"));     /* S1C88 scf/ccf touch only C */
-
   if(ISINST(pl->line, "cpl"))
     return false;                     /* S1C88 cpl sets none of Z/C/V/N */
 
@@ -735,9 +525,7 @@ s1c88SurelyWritesFlag(const lineNode *pl, const char *what)
         !strcmp(pl->line + 6, "(ix)") ||
         !strcmp(pl->line + 6, "(iy)"))
         return (!!strcmp(what, "cf"));
-      // S1C88 (unlike z80) 16-bit inc/dec of a GPR pair sets Z V N, leaves C.
-      // SP arithmetic is excluded (its flag effect is not relied upon and the
-      // manual's per-flag SP cells are unverified) — assume no write there.
+      // 16-bit inc/dec of ba, hl, ix or iy sets Z V N and leaves C.
       if (!strcmp(arg, "ba") || !strcmp(arg, "hl") || !strcmp(arg, "ix") || !strcmp(arg, "iy"))
         return (!!strcmp(what, "cf"));
       return false; // inc/dec sp (or unknown): conservatively no flag write.
@@ -748,9 +536,7 @@ s1c88SurelyWritesFlag(const lineNode *pl, const char *what)
       const char *arg = pl->line + 4;
       while (isspace ((unsigned char) *arg))
         arg++;
-      // 8-bit `add a, X` sets Z C V N; S1C88 16-bit `add hl,X`/`add ba,X` ALSO
-      // set Z C V N (z80's add hl,rr sets only C — this is the divergence that
-      // makes the post-add byte-combine zero-test redundant on the S1C88).
+      // add a, X as well as the 16-bit add hl, X and add ba, X set Z C V N.
       if ((arg[0] == 'a' && arg[1] == ',') ||
           !strncmp(arg, "hl,", 3) || !strncmp(arg, "hl ,", 4) ||
           !strncmp(arg, "ba,", 3) || !strncmp(arg, "ba ,", 4))
@@ -759,54 +545,22 @@ s1c88SurelyWritesFlag(const lineNode *pl, const char *what)
       return (!!strcmp(what, "zf") && !!strcmp(what, "nf") && !!strcmp(what, "vf"));
     }
 
-  if(ISINST(pl->line, "ldd") ||
-    ISINST(pl->line, "lddr") ||
-    ISINST(pl->line, "ldi") ||
-    ISINST(pl->line, "ldir"))
-    return (!strcmp(what, "vf"));
-
-  // pop af writes
-  if(ISINST(pl->line, "pop"))
-    return (argCont(pl->line + 4, "af"));
-
   // according to calling convention caller has to save flags
   if(ISINST(pl->line, "ret") ||
      ISINST(pl->line, "call"))
     return true;
 
-  if(ISINST(pl->line, "rld") ||
-    ISINST(pl->line, "rrd"))
-    return (!strcmp(what, "vf"));
-
-  if(ISINST(pl->line, "djnz") ||
-    ISINST(pl->line, "ex") ||
+  if(ISINST(pl->line, "ex") ||
     ISINST(pl->line, "nop") ||
-    ISINST(pl->line, "out") ||
     ISINST(pl->line, "push") ||
-    ISINST(pl->line, "res") ||
-    ISINST(pl->line, "set"))
+    ISINST(pl->line, "pop"))
     return false;
-
-  
-
-  
-
-  /* handle IN0 r,(n) and IN r,(c) instructions */
-  if(ISINST(pl->line, "in0") || (!strncmp(pl->line, "in\t", 3) &&
-     (!strcmp(pl->line+5, "(c)") || !strcmp(pl->line+5, "(bc)"))))
-    return (!!strcmp(what, "cf"));
-
-  
-
-  
 
   if(ISINST(pl->line, "mlt"))
     return (true);
 
   if(ISINST(pl->line, "div")) /* S1C88 DIV: Z, N set per quotient; C, V written too */
     return (true);
-
-  
 
   return false; // Fail-safe: we have no idea what happens at this line, so assume it writes nothing.
 }
@@ -817,7 +571,7 @@ callSurelyWrites (const lineNode *pl, const char *what)
   const symbol *f = 0;
   if (ISINST(pl->line, "call") && !strchr(pl->line, ','))
     f = findSym (SymbolTab, 0, pl->line + 6);
-  else if ((ISINST(pl->line, "jp") || ISINST(pl->line, "jr")) && !strchr(pl->line, ','))
+  else if (ISINST(pl->line, "jp") && !strchr(pl->line, ','))
     f = findSym (SymbolTab, 0, pl->line + 4);
 
   const bool *preserved_regs;
@@ -832,7 +586,7 @@ callSurelyWrites (const lineNode *pl, const char *what)
     preserved_regs = f->type->funcAttrs.preserved_regs;
   else if (ISINST(pl->line, "call"))
     preserved_regs = s1c88_regs_preserved_in_calls_from_current_function;
-  else // Err on the safe side for jp and jr - might not be a function call, might e.g. be a jump table.
+  else // Err on the safe side for jp - might not be a function call, might e.g. be a jump table.
     return (false);
 
   if (!strcmp (what, "a"))
@@ -876,15 +630,9 @@ s1c88SurelyWrites (const lineNode *pl, const char *what)
 
   if(ISINST(pl->line, "ld") && strncmp(pl->line + 3, "hl", 2) == 0 && (what[0] == 'h' || what[0] == 'l'))
     return(true);
-  if(ISINST(pl->line, "ld") && strncmp(pl->line + 3, "de", 2) == 0 && (what[0] == 'd' || what[0] == 'e'))
-    return(true);
-  if(ISINST(pl->line, "ld") && strncmp(pl->line + 3, "bc", 2) == 0 && (what[0] == 'b' || what[0] == 'c'))
-    return(true);
-  if((ISINST(pl->line, "ld") || ISINST(pl->line, "in"))
+  if(ISINST(pl->line, "ld")
     && strncmp(pl->line + 3, what, strlen(what)) == 0 && pl->line[3 + strlen(what)] == ',')
     return(true);
-
-  
 
   if(ISINST(pl->line, "pop") && strstr(pl->line + 4, what))
     return(true);
@@ -893,20 +641,6 @@ s1c88SurelyWrites (const lineNode *pl, const char *what)
 
   if(strcmp(pl->line, "ret") == 0)
     return true;
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
 
   return(false);
 }
@@ -953,7 +687,7 @@ s1c88SurelyReturns(const lineNode *pl)
 /*       hit a conditional jump opcode. pl and plCond return the   */
 /*       two possible branches.                                    */
 /*    S4O_TERM                                                     */
-/*       acall, lcall, ret and reti "terminate" a scan.            */
+/*       ret "terminates" a scan.                                  */
 /*-----------------------------------------------------------------*/
 static S4O_RET
 scan4op (lineNode **pl, const char *what, const char *untilOp,
@@ -1051,7 +785,6 @@ scan4op (lineNode **pl, const char *what, const char *untilOp,
           }
         }
 
-      /* Don't need to check for de, hl since s1c88MightRead() does that */
       if(s1c88SurelyReturns(*pl))
         {
           D(("S4O_TERM\n"));
@@ -1109,9 +842,6 @@ isReg(const char *what)
     {
     case 'a':
     case 'b':
-    case 'c':
-    case 'd':
-    case 'e':
     case 'h':
     case 'l':
       return TRUE;
@@ -1119,7 +849,7 @@ isReg(const char *what)
   return FALSE;
 }
 
-/* 8-Bit reg only accessible by 16-bit and undocumented instructions */
+/* The two bytes of an index register, which only exist as part of the pair */
 static bool
 isUReg(const char *what)
 {
@@ -1135,11 +865,7 @@ isRegPair(const char *what)
 {
   if(strlen(what) != 2)
     return FALSE;
-  if(strcmp(what, "ba") == 0)	/* S1C88: B:A is a real splittable pair (b high, a low) */
-    return TRUE;
-  if(strcmp(what, "bc") == 0)
-    return TRUE;
-  if(strcmp(what, "de") == 0)
+  if(strcmp(what, "ba") == 0)
     return TRUE;
   if(strcmp(what, "hl") == 0)
     return TRUE;
@@ -1158,15 +884,7 @@ s1c88notUsed (const char *what, lineNode *endPl, lineNode *head)
   lineNode *pl;
   D(("Checking for %s\n", what));
 
-  if(strcmp(what, "af") == 0)
-    {
-      if(!s1c88notUsed("a", endPl, head))
-        return FALSE;
-      what++;
-    }
-
-  /* S1C88 has FOUR flags: Z, C, V (overflow), N (negative).  The z80 nf
-     (add-subtract) and hf (half-carry) do not exist here. */
+  /* "f" stands for all four flags: Z, C, V (overflow) and N (negative). */
   if(strcmp(what, "f") == 0)
     return s1c88notUsed("zf", endPl, head) && s1c88notUsed("cf", endPl, head) &&
            s1c88notUsed("nf", endPl, head) && s1c88notUsed("vf", endPl, head);
@@ -1188,14 +906,6 @@ s1c88notUsed (const char *what, lineNode *endPl, lineNode *head)
       high[1] = 0;
       return(s1c88notUsed(low, endPl, head) && s1c88notUsed(high, endPl, head));
     }
-
-  // L/V (Rabbit) names the overflow flag V on the S1C88
-  if(!strcmp(what, "lf"))
-    what = "vf";
-
-  // SM83 does not use what it does not have
-  // but this allows to write rules for all Z80ies
-  
 
   // enable sp and flags
   if(!isReg(what) && !isUReg(what) &&
@@ -1272,14 +982,6 @@ s1c88canAssign (const char *op1, const char *op2, const char *exotic)
   if (!strcmp(dst, "(hl)") && (isReg(src)))
     return TRUE;
 
-  // Can assign between a and (bc), (de), (hl+), (hl-)
-  if(!strcmp(dst, "a") &&
-     (!strcmp(src, "(bc)") || !strcmp(src, "(de)") || !strcmp(src, "(hl+)") || !strcmp(src, "(hl-)")))
-    return TRUE;
-  if((!strcmp(dst, "(bc)") || !strcmp(dst, "(de)") || !strcmp(src, "(hl+)") || !strcmp(src, "(hl-)"))
-     && !strcmp(src, "a"))
-    return TRUE;
-
   // Can load immediate values directly into registers and register pairs.
   if((isReg(dst) || isRegPair(dst) || !strcmp(src, "sp")) && src[0] == '#')
     return TRUE;
@@ -1304,18 +1006,12 @@ s1c88canAssign (const char *op1, const char *op2, const char *exotic)
 static const char *
 registerBaseName (const char *op)
 {
-  if (!strcmp (op, "d") || !strcmp (op, "e") || !strcmp (op, "(de)"))
-    return "de";
-  if (!strcmp (op, "b") || !strcmp (op, "c") || !strcmp (op, "(bc)"))
-    return "bc";
-  if (!strcmp (op, "h") || !strcmp (op, "l") || !strcmp (op, "(hl)") || !strcmp (op, "(hl+)")  || !strcmp (op, "(hl-)"))
+  if (!strcmp (op, "h") || !strcmp (op, "l") || !strcmp (op, "(hl)"))
     return "hl";
   if (!strcmp (op, "iyh") || !strcmp (op, "iyl") || strstr (op, "iy"))
     return "iy";
   if (!strcmp (op, "ixh") || !strcmp (op, "ixl") || strstr (op, "ix"))
     return "ix";
-  if (!strcmp (op, "a"))
-    return "af";
   return op;
 }
 
@@ -1353,10 +1049,9 @@ bool s1c88canSplitReg (const char *reg, char dst[][16], int nDst)
   int i;
   if (nDst < 0 || nDst > 2)
     return FALSE;
-  if (!strcmp (reg, "ba") || !strcmp (reg, "bc") || !strcmp (reg, "de") || !strcmp (reg, "hl"))
+  if (!strcmp (reg, "ba") || !strcmp (reg, "hl"))
     {
-      /* split into the two named byte registers, high (reg[0]) then low (reg[1]):
-         ba -> b,a   bc -> b,c   de -> d,e   hl -> h,l */
+      /* high byte first */
       for (i = 0; i < nDst; ++i)
         {
           dst[i][0] = reg[i];
@@ -1719,7 +1414,6 @@ s1c88instructionSize (lineNode *pl)
     werrorfl("unknown", 0, W_UNRECOGNIZED_ASM, __func__, 999, pl->line);
   return(999);
 }
-
 
 bool s1c88symmParmStack (const char *name)
 {
